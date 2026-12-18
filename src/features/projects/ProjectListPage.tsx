@@ -21,7 +21,7 @@ export function ProjectListPage() {
   const navigate = useNavigate();
   const isPM = user?.role_name === 'Project Manager';
   const isSuperAdmin = user?.role_name === 'Super Admin';
-  const canEditProjects = user?.role_name === 'HR Manager' || user?.role_name === 'Project Manager';
+  const canEditProjects = user?.role_name === 'HR Manager';
   const pageTitle = isPM ? 'My projects' : 'Projects';
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -99,13 +99,29 @@ export function ProjectListPage() {
           {r.project_funded_by ? (
             <span className="text-label-sm text-on-surface-variant">Funded by {r.project_funded_by}</span>
           ) : null}
+          {(r._count?.documents ?? 0) > 0 ? (
+            <button
+              type="button"
+              onClick={() => navigate(`/projects/${r.project_id}?tab=documents`)}
+              className="text-left text-label-sm text-primary hover:underline tabular-nums w-fit"
+            >
+              {r._count!.documents} {r._count!.documents === 1 ? 'document' : 'documents'}
+            </button>
+          ) : null}
         </div>
       ),
     },
     {
       key: 'manager',
-      header: 'Project manager',
-      render: (r) => <span className="text-on-surface-variant">{r.projectManager.employee_name}</span>,
+      header: 'Project Incharge',
+      render: (r) =>
+        r.projectManager ? (
+          <span className="text-on-surface-variant">{r.projectManager.employee_name}</span>
+        ) : (
+          <span className="inline-flex px-2 py-0.5 rounded bg-status-warning text-on-status-warning font-label text-label-sm">
+            Unassigned
+          </span>
+        ),
     },
     {
       key: 'dates',
@@ -137,6 +153,13 @@ export function ProjectListPage() {
       nowrap: true,
       render: (r) => (
         <div className="inline-flex items-center gap-gutter-md">
+          <button
+            type="button"
+            onClick={() => navigate(`/projects/${r.project_id}`)}
+            className="font-label text-label-md text-primary hover:underline"
+          >
+            View
+          </button>
           {canEditProjects ? (
             <button
               type="button"
@@ -145,15 +168,7 @@ export function ProjectListPage() {
             >
               Edit
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => navigate(`/projects/${r.project_id}`)}
-              className="font-label text-label-md text-primary hover:underline"
-            >
-              View
-            </button>
-          )}
+          ) : null}
           {isSuperAdmin ? (
             <button
               type="button"
@@ -178,7 +193,7 @@ export function ProjectListPage() {
           <h2 className="font-headline text-headline-lg text-on-surface">{pageTitle}</h2>
           <p className="font-body text-body-md text-on-surface-variant">
             {isPM
-              ? 'Projects assigned to you as Project Manager.'
+              ? 'Projects assigned to you. Contact HR to create or update projects and upload documents.'
               : 'All organizational projects, timelines, sponsors, and assigned managers.'}
           </p>
         </div>

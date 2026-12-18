@@ -6,6 +6,7 @@ import { FormError } from '../../components/form/FormError';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
 import { DashboardCounts } from '../../types';
+import { formatRoleLabel } from '../../utils/roles';
 
 export function DashboardPage() {
   const { user } = useAuth();
@@ -35,7 +36,7 @@ export function DashboardPage() {
     <AppLayout title="Dashboard">
       <FormError message={error} />
 
-      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
         {[
           {
             key: 'projects',
@@ -52,18 +53,11 @@ export function DashboardPage() {
             to: user?.role_name === 'HR Manager' ? '/employees' : undefined,
           },
           {
-            key: 'open_requisitions',
-            label: 'Open requisitions',
-            value: loading ? '—' : counts?.open_requisitions ?? 0,
-            subtitle: 'open',
-            to: '/requisitions',
-          },
-          {
-            key: 'pending_approvals',
-            label: 'Pending approvals',
-            value: loading ? '—' : counts?.pending_approvals ?? 0,
-            subtitle: 'awaiting review',
-            to: '/requisitions?status=PENDING_APPROVAL',
+            key: 'active_allocations',
+            label: 'Active allocations',
+            value: loading ? '—' : counts?.active_allocations ?? 0,
+            subtitle: 'allocated',
+            to: undefined,
           },
         ].map((card) => {
           const cardContent = (
@@ -102,7 +96,7 @@ export function DashboardPage() {
       <section className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md">
         <h2 className="font-headline text-headline-md text-on-surface">Quick navigation</h2>
         <p className="font-body text-body-md text-on-surface-variant">
-          Signed in as <span className="text-on-surface">{user?.employee_name}</span> ({user?.role_name}).
+          Signed in as <span className="text-on-surface">{user?.employee_name}</span> ({formatRoleLabel(user?.role_name)}).
         </p>
 
         <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
@@ -113,12 +107,6 @@ export function DashboardPage() {
                 className="px-gutter-md py-gutter-sm rounded border border-outline-variant bg-surface-container-lowest font-label text-label-md text-on-surface hover:bg-surface-container-low"
               >
                 Manage projects
-              </Link>
-              <Link
-                to="/requisitions"
-                className="px-gutter-md py-gutter-sm rounded border border-outline-variant bg-surface-container-lowest font-label text-label-md text-on-surface hover:bg-surface-container-low"
-              >
-                Review requisitions
               </Link>
               <Link
                 to="/users"
@@ -156,12 +144,6 @@ export function DashboardPage() {
                 Manage projects
               </Link>
               <Link
-                to="/requisitions"
-                className="px-gutter-md py-gutter-sm rounded border border-outline-variant bg-surface-container-lowest font-label text-label-md text-on-surface hover:bg-surface-container-low"
-              >
-                Manage requisitions
-              </Link>
-              <Link
                 to="/masters"
                 className="px-gutter-md py-gutter-sm rounded border border-outline-variant bg-surface-container-lowest font-label text-label-md text-on-surface hover:bg-surface-container-low"
               >
@@ -179,10 +161,10 @@ export function DashboardPage() {
                 Open my projects
               </Link>
               <Link
-                to="/requisitions"
+                to="/attendance"
                 className="px-gutter-md py-gutter-sm rounded border border-outline-variant bg-surface-container-lowest font-label text-label-md text-on-surface hover:bg-surface-container-low"
               >
-                View requisitions
+                Project attendance
               </Link>
             </>
           ) : null}

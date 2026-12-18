@@ -16,6 +16,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
 import { MasterItem, UnlinkedEmployeeOption, UserRecord } from '../../types';
 import { formatDisplayDateTime } from '../../utils/formatDate';
+import { formatRoleLabel } from '../../utils/roles';
 
 export function UsersPage() {
   const { user: currentUser } = useAuth();
@@ -182,7 +183,7 @@ export function UsersPage() {
       key: 'role',
       header: 'Role',
       nowrap: true,
-      render: (r) => <span className="text-on-surface-variant">{r.role.role_name}</span>,
+      render: (r) => <span className="text-on-surface-variant">{formatRoleLabel(r.role.role_name)}</span>,
     },
     {
       key: 'last_login',
@@ -288,7 +289,7 @@ export function UsersPage() {
               <option value="">Select role...</option>
               {roles.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}
+                  {formatRoleLabel(r.name)}
                 </option>
               ))}
             </Select>
@@ -357,7 +358,7 @@ export function UsersPage() {
             },
             options: [
               { label: 'All roles', value: '' },
-              ...roles.map((r) => ({ label: r.name, value: String(r.id) })),
+              ...roles.map((r) => ({ label: formatRoleLabel(r.name), value: String(r.id) })),
             ],
           },
           {
@@ -403,7 +404,7 @@ export function UsersPage() {
           >
             {roles.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name}
+                {formatRoleLabel(r.name)}
               </option>
             ))}
           </Select>

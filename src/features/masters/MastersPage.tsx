@@ -14,12 +14,14 @@ import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
 import { MasterItem, MasterType } from '../../types';
+import { formatRoleLabel } from '../../utils/roles';
 
 const ALL_TABS: Array<{ key: MasterType; label: string; singular: string; superAdminOnly?: boolean }> = [
   { key: 'departments', label: 'Departments', singular: 'Department' },
   { key: 'units', label: 'Units', singular: 'Unit' },
   { key: 'designations', label: 'Designations', singular: 'Designation' },
   { key: 'skills', label: 'Skills', singular: 'Skill' },
+  { key: 'educations', label: 'Education', singular: 'Education qualification' },
   { key: 'roles', label: 'Roles', singular: 'Role', superAdminOnly: true },
 ];
 
@@ -156,7 +158,11 @@ export function MastersPage() {
     {
       key: 'name',
       header: `${tabMeta.singular} name`,
-      render: (r) => <span className="font-label text-label-md text-on-surface">{r.name}</span>,
+      render: (r) => (
+        <span className="font-label text-label-md text-on-surface">
+          {activeTab === 'roles' ? formatRoleLabel(r.name) : r.name}
+        </span>
+      ),
     },
     ...(activeTab === 'units'
       ? [
@@ -293,7 +299,7 @@ export function MastersPage() {
                 <option value="">Select allowed role...</option>
                 <option value="Super Admin">Super Admin</option>
                 <option value="HR Manager">HR Manager</option>
-                <option value="Project Manager">Project Manager</option>
+                <option value="Project Manager">Project Incharge</option>
               </Select>
             </FormField>
           ) : (

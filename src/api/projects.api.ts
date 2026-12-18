@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { PaginatedResponse, ProjectRecord } from '../types';
+import { PaginatedResponse, ProjectDocumentRecord, ProjectRecord } from '../types';
 
 export const projectsApi = {
   async list(params: Record<string, unknown>) {
@@ -23,5 +23,49 @@ export const projectsApi = {
       is_active: isActive,
     });
     return res.data.project;
+  },
+  async assignManager(id: number, projectManagerId: number) {
+    const res = await apiClient.patch<{ project: ProjectRecord }>(`/projects/${id}/manager`, {
+      project_manager_id: projectManagerId,
+    });
+    return res.data.project;
+  },
+  async listDocuments(projectId: number, params?: { is_active?: 'true' | 'false' }) {
+    const res = await apiClient.get<{ items: ProjectDocumentRecord[] }>(
+      `/projects/${projectId}/documents`,
+      { params },
+    );
+    return res.data.items;
+  },
+  async uploadDocument(projectId: number, file: File, description?: string) {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (description && description.trim()) {
+      formData.append('description', description.trim());
+    }
+    const res = await apiClient.post<{ document: ProjectDocumentRecord }>(
+      `/projects/${projectId}/documents`,
+      formData,
+      {
+        headers: {
+          'Content-Type': undefined,
+        },
+      },
+    );
+    return res.data.document;
+  },
+  async fetchDocumentBlob(projectId: number, docId: number, inline = false) {
+    const res = await apiClient.get<Blob>(`/projects/${projectId}/documents/${docId}/download`, {
+      params: inline ? { inline: 'true' } : undefined,
+      responseType: 'blob',
+    });
+    return res.data;
+  },
+  async toggleDocumentStatus(projectId: number, docId: number, isActive: boolean) {
+    const res = await apiClient.patch<{ document: ProjectDocumentRecord }>(
+      `/projects/${projectId}/documents/${docId}/status`,
+      { is_active: isActive },
+    );
+    return res.data.document;
   },
 };

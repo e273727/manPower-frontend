@@ -15,8 +15,7 @@ export const ROLE_MENU: Record<RoleName, NavItem[]> = {
   'Super Admin': [
     { label: 'Dashboard', to: '/' },
     { label: 'Projects', to: '/projects' },
-    { label: 'Requisitions', to: '/requisitions' },
-    { label: 'Allocations', to: '/allocations' },
+    { label: 'Attendance', to: '/attendance' },
     { label: 'Users', to: '/users' },
     { label: 'Masters', to: '/masters' },
     { label: 'Audit log', to: '/audit-log' },
@@ -25,14 +24,17 @@ export const ROLE_MENU: Record<RoleName, NavItem[]> = {
     { label: 'Dashboard', to: '/' },
     { label: 'Employees', to: '/employees' },
     { label: 'Projects', to: '/projects' },
-    { label: 'Requisitions', to: '/requisitions' },
-    { label: 'Allocations', to: '/allocations' },
+    { label: 'Attendance', to: '/attendance' },
     { label: 'Masters', to: '/masters' },
   ],
   'Project Manager': [
     { label: 'Dashboard', to: '/' },
     { label: 'My projects', to: '/projects' },
-    { label: 'Requisitions', to: '/requisitions' },
-    { label: 'Allocations', to: '/allocations' },
+    { label: 'Attendance', to: '/attendance' },
   ],
 };
+
+export function formatRoleLabel(roleName: string | undefined | null): string {
+  if (roleName === 'Project Manager') return 'Project Incharge';
+  return roleName || '';
+}

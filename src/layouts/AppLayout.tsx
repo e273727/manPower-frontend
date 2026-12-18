@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Menu } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { formatRoleLabel } from '../utils/roles';
 import { Sidebar } from './Sidebar';
 
 interface AppLayoutProps {
@@ -70,7 +71,7 @@ export function AppLayout({ title, children }: AppLayoutProps) {
               >
                 <div className="px-gutter-md py-gutter-sm border-b border-outline-variant">
                   <p className="font-label text-label-md text-on-surface">{user.employee_name}</p>
-                  <p className="font-body text-body-sm text-on-surface-variant">{user.role_name}</p>
+                  <p className="font-body text-body-sm text-on-surface-variant">{formatRoleLabel(user.role_name)}</p>
                 </div>
                 <button
                   type="button"

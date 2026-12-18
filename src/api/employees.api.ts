@@ -1,6 +1,5 @@
 import { apiClient } from './client';
 import {
-  ApproverUserOption,
   EmployeeDetail,
   EmployeeOption,
   EmployeeRecord,
@@ -16,8 +15,10 @@ export const employeesApi = {
     const res = await apiClient.get<{ items: EmployeeOption[] }>('/employees/options');
     return res.data.items;
   },
-  async listApprovers() {
-    const res = await apiClient.get<{ items: ApproverUserOption[] }>('/employees/approvers');
+  async listProjectInchargeOptions() {
+    const res = await apiClient.get<{ items: EmployeeOption[] }>('/employees/options', {
+      params: { project_incharge: 'true' },
+    });
     return res.data.items;
   },
   async getById(id: number) {
@@ -48,7 +49,14 @@ export const employeesApi = {
   async toggleSkill(id: number, skillId: number, isActive: boolean) {
     await apiClient.patch(`/employees/${id}/skills/${skillId}/status`, { is_active: isActive });
   },
-  async recordTransfer(id: number, payload: Record<string, unknown>) {
-    await apiClient.post(`/employees/${id}/transfers`, payload);
+  async extendContract(
+    id: number,
+    payload: {
+      new_contract_end_date: string;
+      extension_months?: number | null;
+      extension_reason?: string | null;
+    },
+  ) {
+    await apiClient.post(`/employees/${id}/contract-extensions`, payload);
   },
 };

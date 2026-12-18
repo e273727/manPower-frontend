@@ -5,11 +5,15 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean;
 }
 
-export function Input({ hasError, className = '', ...props }: InputProps) {
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
+  { hasError, className = '', ...props },
+  ref,
+) {
   return (
     <input
+      ref={ref}
       className={`${hasError ? inputErrorClass : inputBaseClass} ${className}`}
       {...props}
     />
   );
-}
+});

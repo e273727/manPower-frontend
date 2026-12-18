@@ -101,7 +101,9 @@ export function EmployeeListPage() {
       render: (r) => (
         <div className="flex flex-col">
           <span className="font-label text-label-md text-on-surface">{r.employee_name}</span>
-          <span className="text-label-sm text-on-surface-variant">{r.employee_email}</span>
+          <span className="text-label-sm text-on-surface-variant">
+            {r.employee_email || (r.guardian_name ? `S/o, D/o ${r.guardian_name}` : '—')}
+          </span>
         </div>
       ),
     },
@@ -112,11 +114,16 @@ export function EmployeeListPage() {
     },
     {
       key: 'unit',
-      header: 'Unit',
+      header: 'Unit & Location',
       render: (r) => (
-        <span className="text-on-surface-variant">
-          {r.unit.department.department_name} · {r.unit.unit_name}
-        </span>
+        <div className="flex flex-col">
+          <span className="text-on-surface-variant">
+            {r.unit.department.department_name} · {r.unit.unit_name}
+          </span>
+          <span className="text-label-sm text-on-surface-variant">
+            {r.job_posting_location || '—'}
+          </span>
+        </div>
       ),
     },
     {
@@ -140,10 +147,17 @@ export function EmployeeListPage() {
     },
     {
       key: 'joining',
-      header: 'Joined',
+      header: 'Joining / Contract',
       nowrap: true,
       render: (r) => (
-        <span className="tabular-nums text-on-surface-variant">{toDateInput(r.employee_joining_date)}</span>
+        <div className="flex flex-col tabular-nums">
+          <span className="text-on-surface-variant">{toDateInput(r.employee_joining_date)}</span>
+          {r.contract_end_date ? (
+            <span className="text-label-sm text-on-surface-variant">
+              End: {toDateInput(r.contract_end_date)}
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -211,7 +225,7 @@ export function EmployeeListPage() {
         loading={loading}
         emptyMessage="No employees match the current filters."
         searchValue={search}
-        searchPlaceholder="Search by code, name, or email..."
+        searchPlaceholder="Search by code, name, email, or location..."
         onSearchChange={(v) => {
           setSearch(v);
           setPage(1);

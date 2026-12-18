@@ -25,7 +25,6 @@ export const allocationsApi = {
     return res.data.items;
   },
   async create(payload: {
-    requisition_id: number;
     project_id: number;
     employee_id: number;
     project_role: string;

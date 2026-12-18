@@ -13,10 +13,10 @@ import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { AppLayout } from '../../layouts/AppLayout';
-import { ApproverUserOption, EmployeeDetail, MasterItem } from '../../types';
+import { EmployeeDetail, MasterItem } from '../../types';
 import { toDateInput } from '../../utils/formatDate';
+import { ContractExtensionTab } from './ContractExtensionTab';
 import { SkillsTab } from './SkillsTab';
-import { TransferHistoryTab } from './TransferHistoryTab';
 
 export function EmployeeProfilePage() {
   const { id } = useParams();
@@ -27,10 +27,7 @@ export function EmployeeProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [units, setUnits] = useState<MasterItem[]>([]);
-  const [designations, setDesignations] = useState<MasterItem[]>([]);
   const [skillsMaster, setSkillsMaster] = useState<MasterItem[]>([]);
-  const [approvers, setApprovers] = useState<ApproverUserOption[]>([]);
 
   const [exitOpen, setExitOpen] = useState(false);
   const [exitStatus, setExitStatus] = useState<'RESIGNED' | 'TERMINATED'>('RESIGNED');
@@ -56,18 +53,9 @@ export function EmployeeProfilePage() {
   }, [loadProfile]);
 
   useEffect(() => {
-    Promise.all([
-      mastersApi.list('units', { is_active: 'true' }),
-      mastersApi.list('designations', { is_active: 'true' }),
-      mastersApi.list('skills', { is_active: 'true' }),
-      employeesApi.listApprovers(),
-    ])
-      .then(([u, d, s, a]) => {
-        setUnits(u);
-        setDesignations(d);
-        setSkillsMaster(s);
-        setApprovers(a);
-      })
+    mastersApi
+      .list('skills', { is_active: 'true' })
+      .then(setSkillsMaster)
       .catch(() => {});
   }, []);
 
@@ -118,7 +106,8 @@ export function EmployeeProfilePage() {
                 <StatusBadge status={profile.employee_activity_status} />
               </div>
               <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                {profile.employee_code} · {profile.employee_email}
+                {profile.employee_code}
+                {profile.employee_email ? ` · ${profile.employee_email}` : ''}
               </p>
             </div>
 
@@ -154,21 +143,49 @@ export function EmployeeProfilePage() {
               </p>
             </div>
             <div>
+              <p className="font-label text-label-sm text-on-surface-variant">Job posting location</p>
+              <p className="font-body text-body-md text-on-surface mt-0.5">
+                {profile.job_posting_location || '—'}
+              </p>
+            </div>
+            <div>
               <p className="font-label text-label-sm text-on-surface-variant">Joining date</p>
               <p className="font-body text-body-md text-on-surface tabular-nums mt-0.5">
                 {toDateInput(profile.employee_joining_date)}
               </p>
             </div>
             <div>
+              <p className="font-label text-label-sm text-on-surface-variant">Contract end date</p>
+              <p className="font-body text-body-md text-on-surface tabular-nums mt-0.5">
+                {profile.contract_end_date ? toDateInput(profile.contract_end_date) : 'Open-ended / —'}
+              </p>
+            </div>
+            <div>
               <p className="font-label text-label-sm text-on-surface-variant">Education</p>
               <p className="font-body text-body-md text-on-surface mt-0.5">
-                {profile.employee_higher_education || '—'}
+                {profile.education
+                  ? `${profile.education.education_name}${
+                      profile.education_specialization ? ` (${profile.education_specialization})` : ''
+                    }`
+                  : profile.employee_higher_education || '—'}
               </p>
             </div>
             <div>
               <p className="font-label text-label-sm text-on-surface-variant">Telephone</p>
               <p className="font-body text-body-md text-on-surface tabular-nums mt-0.5">
                 {profile.employee_telephone || '—'}
+              </p>
+            </div>
+            <div>
+              <p className="font-label text-label-sm text-on-surface-variant">Guardian&apos;s name</p>
+              <p className="font-body text-body-md text-on-surface mt-0.5">
+                {profile.guardian_name || '—'}
+              </p>
+            </div>
+            <div>
+              <p className="font-label text-label-sm text-on-surface-variant">Staff category</p>
+              <p className="font-body text-body-md text-on-surface mt-0.5">
+                {profile.employment_type ? profile.employment_type.replace(/_/g, ' ') : 'PROJECT STAFF'}
               </p>
             </div>
             <div>
@@ -239,15 +256,12 @@ export function EmployeeProfilePage() {
             )}
           </section>
 
-          <TransferHistoryTab
+          <ContractExtensionTab
             employeeId={profile.employee_id}
-            currentUnitId={profile.unit_id}
-            currentDesignationId={profile.designation_id}
+            joiningDate={profile.employee_joining_date}
+            currentContractEndDate={profile.contract_end_date}
             isActiveEmployee={profile.employee_activity_status === 'ACTIVE'}
-            transfers={profile.transferHistory}
-            units={units}
-            designations={designations}
-            approvers={approvers}
+            history={profile.contractHistory}
             onUpdated={loadProfile}
           />
         </>

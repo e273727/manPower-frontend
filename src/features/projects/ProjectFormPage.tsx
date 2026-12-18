@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowLeft, FileText, Trash2, Upload } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { extractErrorMessage } from '../../api/client';
 import { employeesApi } from '../../api/employees.api';
-import { mastersApi } from '../../api/masters.api';
 import { projectsApi } from '../../api/projects.api';
 import { FormError } from '../../components/form/FormError';
 import { FormField } from '../../components/form/FormField';
@@ -14,24 +13,23 @@ import { Select } from '../../components/ui/Select';
 import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
-import { EmployeeOption, MasterItem, ProjectStatus, RequisitionType } from '../../types';
+import { EmployeeOption, ProjectDocumentRecord, ProjectStatus } from '../../types';
 import { toDateInput } from '../../utils/formatDate';
+import { formatRoleLabel } from '../../utils/roles';
 import {
-  RequisitionDraftValues,
-  RequisitionFieldErrors,
-  validateRequisitionFields,
-} from '../../utils/requisitionValidation';
+  ACCEPTED_DOCUMENT_EXTENSIONS,
+  formatFileSize,
+  validateDocumentFile,
+} from '../../utils/projectDocuments';
 import { isNonNegativeNumber } from '../../utils/validators';
+import { ProjectDocumentsSection } from './ProjectDocumentsSection';
 
 const STATUSES: ProjectStatus[] = ['PLANNED', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
 
-const REQUISITION_TYPES: Array<{ label: string; value: RequisitionType }> = [
-  { label: 'New hire', value: 'NEW_HIRE' },
-  { label: 'Reshuffle', value: 'RESHUFFLE' },
-];
-
-interface ManpowerRow extends RequisitionDraftValues {
-  rowKey: string;
+interface StagedDocument {
+  key: string;
+  file: File;
+  description: string;
 }
 
 export function ProjectFormPage() {
@@ -42,8 +40,6 @@ export function ProjectFormPage() {
   const isPM = user?.role_name === 'Project Manager';
 
   const [managerOptions, setManagerOptions] = useState<EmployeeOption[]>([]);
-  const [designations, setDesignations] = useState<MasterItem[]>([]);
-  const [skills, setSkills] = useState<MasterItem[]>([]);
   const [loading, setLoading] = useState(isEdit);
 
   const [projectCode, setProjectCode] = useState('');
@@ -56,38 +52,42 @@ export function ProjectFormPage() {
   const [activityStatus, setActivityStatus] = useState<ProjectStatus>('PLANNED');
   const [managerId, setManagerId] = useState(isPM && user ? String(user.employee_id) : '');
 
-  const [manpowerRows, setManpowerRows] = useState<ManpowerRow[]>([]);
-  const [manpowerErrors, setManpowerErrors] = useState<Record<string, RequisitionFieldErrors>>({});
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [stagedDocs, setStagedDocs] = useState<StagedDocument[]>([]);
+  const [stagedDocError, setStagedDocError] = useState<string | null>(null);
+  const [createdProjectId, setCreatedProjectId] = useState<number | null>(null);
+
+  const [existingDocs, setExistingDocs] = useState<ProjectDocumentRecord[]>([]);
+  const [editProjectIsActive, setEditProjectIsActive] = useState(true);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const loadEditDocuments = useCallback(async (projectIdNum: number) => {
+    try {
+      const items = await projectsApi.listDocuments(projectIdNum, { is_active: 'true' });
+      setExistingDocs(items);
+    } catch {
+      // Non-fatal on initial edit load; main form error handles access issues
+    }
+  }, []);
+
   useEffect(() => {
     employeesApi
-      .listOptions()
+      .listProjectInchargeOptions()
       .then(setManagerOptions)
       .catch(() => {});
-
-    if (!isEdit) {
-      Promise.all([
-        mastersApi.list('designations', { is_active: 'true' }),
-        mastersApi.list('skills', { is_active: 'true' }),
-      ])
-        .then(([desigList, skillList]) => {
-          setDesignations(desigList);
-          setSkills(skillList);
-        })
-        .catch(() => {});
-    }
-  }, [isEdit]);
+  }, []);
 
   useEffect(() => {
     if (!id) return;
     setLoading(true);
-    projectsApi
-      .getById(Number(id))
-      .then((proj) => {
+    Promise.all([
+      projectsApi.getById(Number(id)),
+      projectsApi.listDocuments(Number(id), { is_active: 'true' }),
+    ])
+      .then(([proj, docs]) => {
         setProjectCode(proj.project_code);
         setProjectName(proj.project_name);
         setProjectDescription(proj.project_description || '');
@@ -96,45 +96,47 @@ export function ProjectFormPage() {
         setStartingDate(toDateInput(proj.project_starting_date));
         setEndingDate(toDateInput(proj.project_ending_date));
         setActivityStatus(proj.activity_status);
-        setManagerId(String(proj.project_manager_id));
+        setManagerId(proj.project_manager_id ? String(proj.project_manager_id) : '');
+        setEditProjectIsActive(proj.is_active);
+        setExistingDocs(docs);
       })
       .catch((err) => setFormError(extractErrorMessage(err)))
       .finally(() => setLoading(false));
   }, [id]);
 
-  function handleAddManpowerRow() {
-    const rowKey = `row-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setManpowerRows((prev) => [
-      ...prev,
-      {
-        rowKey,
-        requisition_type: 'NEW_HIRE',
-        designation_id: '',
-        skill_id: '',
-        headcount: '1',
-        required_from: startingDate,
-        required_to: endingDate,
-      },
-    ]);
+  function handleStageFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    setStagedDocError(null);
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const validToAdd: StagedDocument[] = [];
+    for (const file of files) {
+      const errMsg = validateDocumentFile(file);
+      if (errMsg) {
+        setStagedDocError(errMsg);
+        continue;
+      }
+      validToAdd.push({
+        key: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${file.name}`,
+        file,
+        description: '',
+      });
+    }
+
+    if (validToAdd.length > 0) {
+      setStagedDocs((prev) => [...prev, ...validToAdd]);
+    }
+    if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
-  function handleUpdateManpowerRow<K extends keyof RequisitionDraftValues>(
-    rowKey: string,
-    field: K,
-    value: RequisitionDraftValues[K],
-  ) {
-    setManpowerRows((prev) =>
-      prev.map((row) => (row.rowKey === rowKey ? { ...row, [field]: value } : row)),
+  function handleRemoveStagedDoc(key: string) {
+    setStagedDocs((prev) => prev.filter((item) => item.key !== key));
+  }
+
+  function handleUpdateStagedDescription(key: string, value: string) {
+    setStagedDocs((prev) =>
+      prev.map((item) => (item.key === key ? { ...item, description: value } : item)),
     );
-  }
-
-  function handleRemoveManpowerRow(rowKey: string) {
-    setManpowerRows((prev) => prev.filter((row) => row.rowKey !== rowKey));
-    setManpowerErrors((prev) => {
-      const next = { ...prev };
-      delete next[rowKey];
-      return next;
-    });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -145,30 +147,16 @@ export function ProjectFormPage() {
     if (!projectCode.trim()) errs.projectCode = 'Project code is required.';
     if (!projectName.trim()) errs.projectName = 'Project name is required.';
     if (!startingDate) errs.startingDate = 'Starting date is required.';
+    if (!managerId) errs.managerId = 'Project Incharge is required.';
     if (endingDate && startingDate && endingDate <= startingDate) {
       errs.endingDate = 'Ending date must be strictly after starting date.';
     }
     if (!isNonNegativeNumber(fundAllocated)) {
       errs.fundAllocated = 'Fund allocated cannot be negative.';
     }
-    if (!managerId) errs.managerId = 'Project manager is required.';
-
-    const rowErrs: Record<string, RequisitionFieldErrors> = {};
-    if (!isEdit) {
-      for (const row of manpowerRows) {
-        const result = validateRequisitionFields(row, {
-          projectStartingDate: startingDate,
-          projectEndingDate: endingDate || null,
-        });
-        if (Object.keys(result).length > 0) {
-          rowErrs[row.rowKey] = result;
-        }
-      }
-    }
 
     setFieldErrors(errs);
-    setManpowerErrors(rowErrs);
-    if (Object.keys(errs).length > 0 || Object.keys(rowErrs).length > 0) return;
+    if (Object.keys(errs).length > 0) return;
 
     setSaving(true);
     try {
@@ -180,30 +168,31 @@ export function ProjectFormPage() {
         project_fund_allocated: fundAllocated !== '' ? Number(fundAllocated) : null,
         project_starting_date: startingDate,
         project_ending_date: endingDate || null,
-        activity_status: activityStatus,
         project_manager_id: Number(managerId),
       };
 
       if (isEdit && id) {
-        await projectsApi.update(Number(id), basePayload);
+        await projectsApi.update(Number(id), {
+          ...basePayload,
+          activity_status: activityStatus,
+        });
         navigate(`/projects/${id}`);
       } else {
-        const created = await projectsApi.create({
-          ...basePayload,
-          ...(manpowerRows.length > 0
-            ? {
-                manpower: manpowerRows.map((row) => ({
-                  requisition_type: row.requisition_type,
-                  designation_id: Number(row.designation_id),
-                  skill_id: Number(row.skill_id),
-                  headcount: Number(row.headcount),
-                  required_from: row.required_from,
-                  required_to: row.required_to || null,
-                })),
-              }
-            : {}),
-        });
-        navigate(`/projects/${created.project_id}`);
+        const targetProjectId =
+          createdProjectId ?? (await projectsApi.create(basePayload)).project_id;
+        if (!createdProjectId) {
+          setCreatedProjectId(targetProjectId);
+        }
+
+        const remaining = [...stagedDocs];
+        while (remaining.length > 0) {
+          const current = remaining[0];
+          await projectsApi.uploadDocument(targetProjectId, current.file, current.description);
+          remaining.shift();
+          setStagedDocs([...remaining]);
+        }
+
+        navigate(`/projects/${targetProjectId}`);
       }
     } catch (err) {
       setFormError(extractErrorMessage(err));
@@ -317,21 +306,28 @@ export function ProjectFormPage() {
                 />
               </FormField>
 
-              <FormField label="Activity status" htmlFor="prj-status" required>
-                <Select
-                  id="prj-status"
-                  value={activityStatus}
-                  onChange={(e) => setActivityStatus(e.target.value as ProjectStatus)}
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
+              {isEdit ? (
+                <FormField label="Activity status" htmlFor="prj-status" required>
+                  <Select
+                    id="prj-status"
+                    value={activityStatus}
+                    onChange={(e) => setActivityStatus(e.target.value as ProjectStatus)}
+                  >
+                    {STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              ) : null}
 
-              <FormField label="Project manager" htmlFor="prj-manager" required error={fieldErrors.managerId}>
+              <FormField
+                label="Project Incharge"
+                htmlFor="prj-manager"
+                required
+                error={fieldErrors.managerId}
+              >
                 <Select
                   id="prj-manager"
                   disabled={isPM}
@@ -339,197 +335,103 @@ export function ProjectFormPage() {
                   value={managerId}
                   onChange={(e) => setManagerId(e.target.value)}
                 >
-                  <option value="">Select active employee...</option>
+                  <option value="">Select active Project Incharge...</option>
                   {managerOptions.map((m) => (
                     <option key={m.employee_id} value={m.employee_id}>
-                      {m.employee_code} — {m.employee_name} ({m.designation.designation_name})
+                      {m.employee_code} — {m.employee_name} ({formatRoleLabel(m.designation.designation_name)})
                     </option>
                   ))}
                 </Select>
               </FormField>
             </div>
 
-            {isEdit ? (
-              <div className="border-t border-outline-variant pt-gutter-md flex items-center justify-between gap-gutter-md">
-                <p className="font-body text-body-sm text-on-surface-variant">
-                  Manpower requests for existing projects are managed in Requisitions.
-                </p>
-                <Link
-                  to={`/requisitions?project_id=${id}`}
-                  className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
-                >
-                  Manage manpower in Requisitions
-                </Link>
-              </div>
-            ) : (
+            {!isEdit ? (
               <section
-                aria-label="Manpower needed"
+                aria-label="Project documents"
                 className="border-t border-outline-variant pt-gutter-md flex flex-col gap-gutter-md"
               >
                 <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                   <div>
-                    <h3 className="font-headline text-headline-md text-on-surface">Manpower needed</h3>
+                    <h3 className="font-headline text-headline-md text-on-surface">Project documents</h3>
                     <p className="font-body text-body-sm text-on-surface-variant">
-                      Optional. Each row creates a requisition in Pending approval status.
+                      Optional. Upload SOWs, proposals, approvals, or reference files so HR can review them (PDF, Word, Excel, CSV, TXT, MD, or images up to 3 MB each).
                     </p>
                   </div>
-                  <Button type="button" variant="secondary" onClick={handleAddManpowerRow}>
-                    <Plus className="w-4 h-4" />
-                    Add row
-                  </Button>
+                  <label className="inline-flex items-center gap-2 px-gutter-md py-gutter-sm rounded border border-outline-variant bg-surface-container-lowest font-label text-label-md text-on-surface hover:bg-surface-container-low cursor-pointer">
+                    <Upload className="w-4 h-4" />
+                    Add documents
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept={ACCEPTED_DOCUMENT_EXTENSIONS}
+                      onChange={handleStageFiles}
+                      className="sr-only"
+                    />
+                  </label>
                 </div>
 
-                {manpowerRows.length === 0 ? (
+                {createdProjectId ? (
+                  <p className="font-body text-body-sm text-on-status-warning bg-status-warning border border-outline-variant rounded px-3 py-2">
+                    Project was created (ID {createdProjectId}), but at least one document upload failed. Remove or retry below, or{' '}
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/projects/${createdProjectId}?tab=documents`)}
+                      className="font-label underline"
+                    >
+                      open the project now
+                    </button>
+                    .
+                  </p>
+                ) : null}
+
+                <FormError message={stagedDocError} />
+
+                {stagedDocs.length === 0 ? (
                   <p className="font-body text-body-sm text-on-surface-variant">
-                    No manpower rows added. You can save the project now and raise requisitions later.
+                    No documents attached yet. You can also upload documents after saving the project.
                   </p>
                 ) : (
-                  <div className="flex flex-col gap-gutter-md">
-                    {manpowerRows.map((row, index) => {
-                      const errs = manpowerErrors[row.rowKey] || {};
-                      return (
-                        <div
-                          key={row.rowKey}
-                          className="border border-outline-variant rounded p-gutter-md bg-surface flex flex-col gap-gutter-md"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-label text-label-md text-on-surface tabular-nums">
-                              Requirement {index + 1}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label="Remove row"
-                              onClick={() => handleRemoveManpowerRow(row.rowKey)}
-                              className="p-1.5 rounded text-on-surface-variant hover:text-error hover:bg-error-container transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
-                            <FormField label="Requisition type" htmlFor={`mp-type-${row.rowKey}`} required>
-                              <Select
-                                id={`mp-type-${row.rowKey}`}
-                                value={row.requisition_type}
-                                onChange={(e) =>
-                                  handleUpdateManpowerRow(
-                                    row.rowKey,
-                                    'requisition_type',
-                                    e.target.value as RequisitionType,
-                                  )
-                                }
-                              >
-                                {REQUISITION_TYPES.map((t) => (
-                                  <option key={t.value} value={t.value}>
-                                    {t.label}
-                                  </option>
-                                ))}
-                              </Select>
-                            </FormField>
-
-                            <FormField
-                              label="Designation"
-                              htmlFor={`mp-desig-${row.rowKey}`}
-                              required
-                              error={errs.designation_id}
-                            >
-                              <Select
-                                id={`mp-desig-${row.rowKey}`}
-                                hasError={Boolean(errs.designation_id)}
-                                value={row.designation_id}
-                                onChange={(e) =>
-                                  handleUpdateManpowerRow(row.rowKey, 'designation_id', e.target.value)
-                                }
-                              >
-                                <option value="">Select designation...</option>
-                                {designations.map((d) => (
-                                  <option key={d.id} value={d.id}>
-                                    {d.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            </FormField>
-
-                            <FormField
-                              label="Skill"
-                              htmlFor={`mp-skill-${row.rowKey}`}
-                              required
-                              error={errs.skill_id}
-                            >
-                              <Select
-                                id={`mp-skill-${row.rowKey}`}
-                                hasError={Boolean(errs.skill_id)}
-                                value={row.skill_id}
-                                onChange={(e) =>
-                                  handleUpdateManpowerRow(row.rowKey, 'skill_id', e.target.value)
-                                }
-                              >
-                                <option value="">Select skill...</option>
-                                {skills.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            </FormField>
-
-                            <FormField
-                              label="Headcount"
-                              htmlFor={`mp-headcount-${row.rowKey}`}
-                              required
-                              error={errs.headcount}
-                            >
-                              <Input
-                                id={`mp-headcount-${row.rowKey}`}
-                                type="number"
-                                min="1"
-                                step="1"
-                                hasError={Boolean(errs.headcount)}
-                                value={row.headcount}
-                                onChange={(e) =>
-                                  handleUpdateManpowerRow(row.rowKey, 'headcount', e.target.value)
-                                }
-                              />
-                            </FormField>
-
-                            <FormField
-                              label="Required from"
-                              htmlFor={`mp-from-${row.rowKey}`}
-                              required
-                              error={errs.required_from}
-                            >
-                              <DatePicker
-                                id={`mp-from-${row.rowKey}`}
-                                hasError={Boolean(errs.required_from)}
-                                value={row.required_from}
-                                onChange={(e) =>
-                                  handleUpdateManpowerRow(row.rowKey, 'required_from', e.target.value)
-                                }
-                              />
-                            </FormField>
-
-                            <FormField
-                              label="Required to"
-                              htmlFor={`mp-to-${row.rowKey}`}
-                              error={errs.required_to}
-                            >
-                              <DatePicker
-                                id={`mp-to-${row.rowKey}`}
-                                hasError={Boolean(errs.required_to)}
-                                value={row.required_to}
-                                onChange={(e) =>
-                                  handleUpdateManpowerRow(row.rowKey, 'required_to', e.target.value)
-                                }
-                              />
-                            </FormField>
+                  <div className="flex flex-col gap-gutter-sm">
+                    {stagedDocs.map((doc) => (
+                      <div
+                        key={doc.key}
+                        className="border border-outline-variant rounded p-gutter-sm bg-surface flex flex-col sm:flex-row sm:items-center gap-gutter-sm"
+                      >
+                        <div className="flex items-center gap-2 min-w-0 sm:w-64 shrink-0">
+                          <FileText className="w-4 h-4 text-on-surface-variant shrink-0" />
+                          <div className="min-w-0">
+                            <p className="font-label text-label-md text-on-surface truncate">
+                              {doc.file.name}
+                            </p>
+                            <p className="font-body text-label-sm text-on-surface-variant tabular-nums">
+                              {formatFileSize(doc.file.size)}
+                            </p>
                           </div>
                         </div>
-                      );
-                    })}
+                        <div className="flex-1">
+                          <Input
+                            type="text"
+                            maxLength={255}
+                            placeholder="Optional notes / label (e.g. Approved Proposal)"
+                            value={doc.description}
+                            onChange={(e) => handleUpdateStagedDescription(doc.key, e.target.value)}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${doc.file.name}`}
+                          onClick={() => handleRemoveStagedDoc(doc.key)}
+                          className="p-1.5 rounded text-on-surface-variant hover:text-error hover:bg-error-container transition-colors self-end sm:self-center"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
-            )}
+            ) : null}
 
             <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
               <Button variant="secondary" onClick={() => navigate('/projects')}>
@@ -541,6 +443,17 @@ export function ProjectFormPage() {
             </div>
           </form>
         )}
+
+        {!loading && isEdit && id ? (
+          <ProjectDocumentsSection
+            projectId={Number(id)}
+            documents={existingDocs}
+            canManage={true}
+            canArchive={true}
+            projectIsActive={editProjectIsActive}
+            onChanged={() => loadEditDocuments(Number(id))}
+          />
+        ) : null}
       </div>
     </AppLayout>
   );
