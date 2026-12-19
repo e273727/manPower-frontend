@@ -294,7 +294,7 @@ export function DirectAllocationForm({
 
       if (addAnother) {
         setSuccessMessage(
-          `Allocated ${created.employee.employee_name} to ${created.project.project_code}.`,
+          `Allocated ${created.employee.employee_name} to ${created.project.project_name}.`,
         );
         setEmployeeId('');
         setEmployeeSearch('');
@@ -355,7 +355,7 @@ export function DirectAllocationForm({
               <option value="">Select project...</option>
               {projects.map((p) => (
                 <option key={p.project_id} value={p.project_id}>
-                  {p.project_code} — {p.project_name} ({p.activity_status})
+                  {p.project_name} ({p.activity_status})
                 </option>
               ))}
             </Select>
@@ -609,8 +609,7 @@ export function DirectAllocationForm({
                   className="py-1.5 flex flex-wrap items-center justify-between gap-2 font-body text-body-sm"
                 >
                   <span className="text-on-surface">
-                    <span className="font-label tabular-nums">{cp.project_code}</span> —{' '}
-                    {cp.project_name} ({cp.project_role})
+                    <span className="font-label">{cp.project_name}</span> ({cp.project_role})
                   </span>
                   <span className="text-label-sm text-on-surface-variant tabular-nums">
                     {toDateInput(cp.allocation_start_date)}

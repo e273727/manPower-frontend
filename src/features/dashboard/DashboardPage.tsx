@@ -36,6 +36,28 @@ export function DashboardPage() {
     <AppLayout title="Dashboard">
       <FormError message={error} />
 
+      <section
+        aria-label="Institutional overview"
+        className="bg-surface-container-lowest border border-outline-variant border-l-4 border-l-primary rounded p-gutter-md flex items-center gap-gutter-md"
+      >
+        <img
+          src="/srhu-logo.png"
+          alt="Swami Rama Himalayan University"
+          className="w-12 h-12 object-contain shrink-0 rounded bg-surface-container-lowest border border-outline-variant p-1"
+        />
+        <div className="flex flex-col min-w-0">
+          <span className="font-label text-label-sm text-primary">
+            Swami Rama Himalayan University · NAAC A+
+          </span>
+          <h2 className="font-headline text-headline-md text-on-surface truncate">
+            Project Manpower Management System
+          </h2>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            Signed in as <span className="text-on-surface">{user?.employee_name}</span> ({formatRoleLabel(user?.role_name)}).
+          </p>
+        </div>
+      </section>
+
       <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
         {[
           {

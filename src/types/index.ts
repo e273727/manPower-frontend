@@ -97,11 +97,15 @@ export interface EmployeeRecord {
     user_id: number;
     username: string;
     is_active: boolean;
+    role: {
+      role_id: number;
+      role_name: string;
+    };
   } | null;
   active_projects_count?: number;
   active_projects?: Array<{
     project_id: number;
-    project_code: string;
+    project_code?: string;
     project_name: string;
   }>;
 }
@@ -138,7 +142,7 @@ export interface EmployeeDetail extends EmployeeRecord {
   contractHistory: ContractExtensionRecord[];
   managedProjects: Array<{
     project_id: number;
-    project_code: string;
+    project_code?: string;
     project_name: string;
     activity_status: ProjectStatus;
   }>;
@@ -150,7 +154,7 @@ export interface EmployeeDetail extends EmployeeRecord {
     allocation_end_date: string | null;
     project: {
       project_id: number;
-      project_code: string;
+      project_code?: string;
       project_name: string;
       activity_status: ProjectStatus;
     };
@@ -168,7 +172,7 @@ export type ProjectStatus = 'PLANNED' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CA
 
 export interface ProjectRecord {
   project_id: number;
-  project_code: string;
+  project_code?: string;
   project_name: string;
   project_description: string | null;
   project_funded_by: string | null;
@@ -248,7 +252,7 @@ export interface AllocationRecord {
   };
   project: {
     project_id: number;
-    project_code: string;
+    project_code?: string;
     project_name: string;
     project_manager_id: number;
     project_starting_date: string;
@@ -290,7 +294,7 @@ export interface EligibleEmployeeOption {
   current_projects: Array<{
     allocation_id: number;
     project_id: number;
-    project_code: string;
+    project_code?: string;
     project_name: string;
     activity_status: ProjectStatus;
     project_role: string;
@@ -326,7 +330,7 @@ export interface AttendanceSubmissionSummary {
   entries_count: number;
   project: {
     project_id: number;
-    project_code: string;
+    project_code?: string;
     project_name: string;
     project_manager_id: number;
     activity_status: ProjectStatus;

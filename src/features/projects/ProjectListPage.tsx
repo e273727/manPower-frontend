@@ -78,12 +78,18 @@ export function ProjectListPage() {
   }
 
   const columns: DataTableColumn<ProjectRecord>[] = [
-    {
-      key: 'code',
-      header: 'Code',
-      nowrap: true,
-      render: (r) => <span className="tabular-nums text-on-surface-variant">{r.project_code}</span>,
-    },
+    ...(isSuperAdmin
+      ? [
+          {
+            key: 'code',
+            header: 'Code',
+            nowrap: true,
+            render: (r: ProjectRecord) => (
+              <span className="tabular-nums text-on-surface-variant">{r.project_code || '—'}</span>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'name',
       header: 'Project',
@@ -98,15 +104,6 @@ export function ProjectListPage() {
           </button>
           {r.project_funded_by ? (
             <span className="text-label-sm text-on-surface-variant">Funded by {r.project_funded_by}</span>
-          ) : null}
-          {(r._count?.documents ?? 0) > 0 ? (
-            <button
-              type="button"
-              onClick={() => navigate(`/projects/${r.project_id}?tab=documents`)}
-              className="text-left text-label-sm text-primary hover:underline tabular-nums w-fit"
-            >
-              {r._count!.documents} {r._count!.documents === 1 ? 'document' : 'documents'}
-            </button>
           ) : null}
         </div>
       ),
@@ -214,7 +211,7 @@ export function ProjectListPage() {
         loading={loading}
         emptyMessage="No projects match the current filters."
         searchValue={search}
-        searchPlaceholder="Search by code, title, or sponsor..."
+        searchPlaceholder={isSuperAdmin ? 'Search by code, title, or sponsor...' : 'Search by project name or funded by...'}
         onSearchChange={(v) => {
           setSearch(v);
           setPage(1);
@@ -259,9 +256,14 @@ export function ProjectListPage() {
         title={archiveTarget?.is_active ? 'Archive project' : 'Restore project'}
         description={
           archiveTarget
-            ? archiveTarget.is_active
-              ? `Archive "${archiveTarget.project_code} · ${archiveTarget.project_name}"? It will be hidden from default lists, but its history is kept.`
-              : `Restore "${archiveTarget.project_code} · ${archiveTarget.project_name}"? It will become visible again in default lists.`
+            ? (() => {
+                const label = archiveTarget.project_code
+                  ? `${archiveTarget.project_code} · ${archiveTarget.project_name}`
+                  : archiveTarget.project_name;
+                return archiveTarget.is_active
+                  ? `Archive "${label}"? It will be hidden from default lists, but its history is kept.`
+                  : `Restore "${label}"? It will become visible again in default lists.`;
+              })()
             : undefined
         }
         confirmLabel={archiveTarget?.is_active ? 'Archive' : 'Restore'}

@@ -44,13 +44,13 @@ export function ProjectDetailPage() {
 
   const tabParam = searchParams.get('tab');
   const activeTab: TabKey =
-    tabParam === 'overview'
-      ? 'overview'
-      : tabParam === 'documents'
-        ? 'documents'
+    tabParam === 'documents'
+      ? 'documents'
+      : tabParam === 'allocations'
+        ? 'allocations'
         : tabParam === 'attendance'
           ? 'attendance'
-          : 'allocations';
+          : 'overview';
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [documents, setDocuments] = useState<ProjectDocumentRecord[]>([]);
@@ -229,7 +229,7 @@ export function ProjectDetailPage() {
     setShowAllocatePanel(false);
     const next = new URLSearchParams(searchParams);
     next.delete('allocate');
-    if (tab === 'allocations') {
+    if (tab === 'overview') {
       next.delete('tab');
     } else {
       next.set('tab', tab);
@@ -274,9 +274,11 @@ export function ProjectDetailPage() {
                 <StatusBadge status={project.activity_status} />
                 <StatusBadge status={project.is_active} />
               </div>
-              <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                {project.project_code}
-              </p>
+              {user?.role_name === 'Super Admin' && project.project_code ? (
+                <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                  {project.project_code}
+                </p>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-gutter-sm">
@@ -462,7 +464,7 @@ export function ProjectDetailPage() {
                       Assign a Project Incharge before allocating employees
                     </h4>
                     <p className="font-body text-body-sm text-on-surface-variant mt-0.5">
-                      {project.project_code} does not have a Project Incharge yet. Select and assign a Project Incharge first to unlock employee allocations.
+                      {project.project_name} does not have a Project Incharge yet. Select and assign a Project Incharge first to unlock employee allocations.
                     </p>
                   </div>
                   <FormError message={assignError} />
@@ -498,7 +500,7 @@ export function ProjectDetailPage() {
                 <div className="p-gutter-lg border-b border-outline-variant bg-surface flex flex-col gap-gutter-md">
                   <div className="flex items-center justify-between gap-gutter-sm">
                     <h4 className="font-headline text-title-md text-on-surface">
-                      Allocate employee to {project.project_code}
+                      Allocate employee to {project.project_name}
                     </h4>
                   </div>
                   <DirectAllocationForm
@@ -787,7 +789,7 @@ export function ProjectDetailPage() {
         title="Assign Project Incharge"
         description={
           project
-            ? `Choose the active employee responsible for managing ${project.project_code} — ${project.project_name}.`
+            ? `Choose the active employee responsible for managing ${project.project_name}.`
             : undefined
         }
         confirmLabel="Assign Project Incharge"

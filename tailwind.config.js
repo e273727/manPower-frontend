@@ -4,10 +4,10 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#1D4ED8',
+        primary: '#224072',
         'on-primary': '#FFFFFF',
-        'primary-container': '#EFF6FF',
-        'on-primary-container': '#1E40AF',
+        'primary-container': '#EEF3FA',
+        'on-primary-container': '#183059',
         surface: '#FAFAFA',
         'on-surface': '#18181B',
         'surface-container-lowest': '#FFFFFF',
@@ -26,8 +26,8 @@ export default {
         'on-status-success': '#065F46',
         'status-warning': '#FFFBEB',
         'on-status-warning': '#92400E',
-        'info-container': '#EFF6FF',
-        'on-info-container': '#1E40AF',
+        'info-container': '#EEF3FA',
+        'on-info-container': '#183059',
       },
       borderRadius: {
         sm: '4px',

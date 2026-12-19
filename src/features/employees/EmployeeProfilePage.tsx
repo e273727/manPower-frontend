@@ -15,6 +15,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { AppLayout } from '../../layouts/AppLayout';
 import { EmployeeDetail, MasterItem } from '../../types';
 import { toDateInput } from '../../utils/formatDate';
+import { formatRoleLabel } from '../../utils/roles';
 import { ContractExtensionTab } from './ContractExtensionTab';
 import { SkillsTab } from './SkillsTab';
 
@@ -137,6 +138,20 @@ export function EmployeeProfilePage() {
               <p className="font-body text-body-md text-on-surface mt-0.5">{profile.designation.designation_name}</p>
             </div>
             <div>
+              <p className="font-label text-label-sm text-on-surface-variant">System role</p>
+              {profile.userAccount ? (
+                <p className="font-body text-body-md text-on-surface mt-0.5">
+                  {formatRoleLabel(profile.userAccount.role.role_name)}{' '}
+                  <span className="text-body-sm text-on-surface-variant">
+                    ({profile.userAccount.username}
+                    {!profile.userAccount.is_active ? ' · Disabled' : ''})
+                  </span>
+                </p>
+              ) : (
+                <p className="font-body text-body-md text-on-surface-variant mt-0.5">No login account</p>
+              )}
+            </div>
+            <div>
               <p className="font-label text-label-sm text-on-surface-variant">Department &amp; Unit</p>
               <p className="font-body text-body-md text-on-surface mt-0.5">
                 {profile.unit.department.department_name} · {profile.unit.unit_name}
@@ -203,6 +218,48 @@ export function EmployeeProfilePage() {
             onUpdated={loadProfile}
           />
 
+          {profile.managedProjects.length > 0 ? (
+            <section className="bg-surface-container-lowest border border-outline-variant rounded overflow-hidden">
+              <div className="px-gutter-lg py-gutter-md border-b border-outline-variant flex items-center justify-between gap-gutter-md">
+                <div>
+                  <h3 className="font-headline text-headline-md text-on-surface tabular-nums">
+                    Projects as Project Incharge ({profile.managedProjects.length})
+                  </h3>
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    Projects overseen by this employee as Project Incharge.
+                  </p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-surface-container-low border-b border-outline-variant">
+                      <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">Project</th>
+                      <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant font-body text-body-sm">
+                    {profile.managedProjects.map((mp) => (
+                      <tr key={mp.project_id}>
+                        <td className="px-gutter-md py-gutter-sm">
+                          <Link
+                            to={`/projects/${mp.project_id}`}
+                            className="font-label text-label-md text-primary hover:underline"
+                          >
+                            {mp.project_name}
+                          </Link>
+                        </td>
+                        <td className="px-gutter-md py-gutter-sm whitespace-nowrap">
+                          <StatusBadge status={mp.activity_status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
+
           <section className="bg-surface-container-lowest border border-outline-variant rounded overflow-hidden">
             <div className="px-gutter-lg py-gutter-md border-b border-outline-variant flex items-center justify-between gap-gutter-md">
               <div>
@@ -237,7 +294,7 @@ export function EmployeeProfilePage() {
                             to={`/projects/${a.project_id}`}
                             className="font-label text-label-md text-primary hover:underline"
                           >
-                            {a.project.project_code} — {a.project.project_name}
+                            {a.project.project_name}
                           </Link>
                         </td>
                         <td className="px-gutter-md py-gutter-sm text-on-surface">{a.project_role}</td>

@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { RoleName } from '../types';
-import { ROLE_MENU } from '../utils/roles';
+import { formatRoleLabel, ROLE_MENU } from '../utils/roles';
 
 interface SidebarProps {
   roleName: RoleName;
@@ -28,19 +28,31 @@ export function Sidebar({ roleName, open, onClose }: SidebarProps) {
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="h-14 px-gutter-md border-b border-outline-variant flex items-center justify-between">
+        <div className="h-16 px-gutter-md border-b border-outline-variant flex items-center justify-between gap-gutter-sm">
           <NavLink
             to="/"
             onClick={onClose}
-            className="font-label text-label-lg text-on-surface tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+            className="flex items-center gap-gutter-sm min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm cursor-pointer"
           >
-            PMMS
+            <img
+              src="/srhu-logo.png"
+              alt="SRHU"
+              className="w-9 h-9 object-contain shrink-0 rounded-sm bg-surface-container-lowest border border-outline-variant p-0.5"
+            />
+            <div className="flex flex-col min-w-0">
+              <span className="font-label text-label-lg text-primary truncate leading-tight">
+                SRHU PMMS
+              </span>
+              <span className="font-body text-label-sm text-on-surface-variant truncate leading-tight">
+                Manpower Portal
+              </span>
+            </div>
           </NavLink>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close navigation"
-            className="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded text-on-surface-variant hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -54,9 +66,9 @@ export function Sidebar({ roleName, open, onClose }: SidebarProps) {
               end={item.to === '/'}
               onClick={onClose}
               className={({ isActive }) =>
-                `px-gutter-md py-gutter-sm rounded font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                `px-gutter-md py-gutter-sm rounded font-label text-label-lg transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${
                   isActive
-                    ? 'bg-primary-container text-on-primary-container'
+                    ? 'bg-primary-container text-on-primary-container border-l-2 border-primary'
                     : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'
                 }`
               }
@@ -66,8 +78,9 @@ export function Sidebar({ roleName, open, onClose }: SidebarProps) {
           ))}
         </nav>
 
-        <div className="p-gutter-md border-t border-outline-variant">
-          <p className="font-body text-body-sm text-on-surface-variant">Role: {roleName}</p>
+        <div className="p-gutter-md border-t border-outline-variant flex flex-col gap-0.5">
+          <p className="font-label text-label-sm text-on-surface">Swami Rama Himalayan University</p>
+          <p className="font-body text-body-sm text-on-surface-variant">Role: {formatRoleLabel(roleName)}</p>
         </div>
       </aside>
     </>

@@ -42,7 +42,6 @@ export function ProjectFormPage() {
   const [managerOptions, setManagerOptions] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(isEdit);
 
-  const [projectCode, setProjectCode] = useState('');
   const [projectName, setProjectName] = useState('');
   const [projectDescription, setProjectDescription] = useState('');
   const [fundedBy, setFundedBy] = useState('');
@@ -88,7 +87,6 @@ export function ProjectFormPage() {
       projectsApi.listDocuments(Number(id), { is_active: 'true' }),
     ])
       .then(([proj, docs]) => {
-        setProjectCode(proj.project_code);
         setProjectName(proj.project_name);
         setProjectDescription(proj.project_description || '');
         setFundedBy(proj.project_funded_by || '');
@@ -144,7 +142,6 @@ export function ProjectFormPage() {
     setFormError(null);
 
     const errs: Record<string, string> = {};
-    if (!projectCode.trim()) errs.projectCode = 'Project code is required.';
     if (!projectName.trim()) errs.projectName = 'Project name is required.';
     if (!startingDate) errs.startingDate = 'Starting date is required.';
     if (!managerId) errs.managerId = 'Project Incharge is required.';
@@ -161,7 +158,6 @@ export function ProjectFormPage() {
     setSaving(true);
     try {
       const basePayload = {
-        project_code: projectCode.trim(),
         project_name: projectName.trim(),
         project_description: projectDescription.trim() || null,
         project_funded_by: fundedBy.trim() || null,
@@ -230,17 +226,6 @@ export function ProjectFormPage() {
             <FormError message={formError} />
 
             <div className="max-w-xl flex flex-col gap-gutter-md">
-              <FormField label="Project code" htmlFor="prj-code" required error={fieldErrors.projectCode}>
-                <Input
-                  id="prj-code"
-                  type="text"
-                  placeholder="e.g. PRJ-104"
-                  hasError={Boolean(fieldErrors.projectCode)}
-                  value={projectCode}
-                  onChange={(e) => setProjectCode(e.target.value)}
-                />
-              </FormField>
-
               <FormField label="Project name" htmlFor="prj-name" required error={fieldErrors.projectName}>
                 <Input
                   id="prj-name"

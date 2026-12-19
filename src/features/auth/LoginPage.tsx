@@ -45,11 +45,29 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
+      <div className="flex items-center gap-gutter-md pb-gutter-md border-b border-outline-variant">
+        <img
+          src="/srhu-logo.png"
+          alt="Swami Rama Himalayan University — NAAC A+"
+          className="w-16 h-16 object-contain shrink-0 rounded bg-surface-container-lowest border border-outline-variant p-1"
+        />
+        <div className="flex flex-col">
+          <span className="font-label text-label-sm text-primary tracking-wide uppercase">
+            SRHU · NAAC A+
+          </span>
+          <h1 className="font-headline text-headline-md text-on-surface">
+            Project Manpower Management System
+          </h1>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            Swami Rama Himalayan University
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-gutter-xs">
-        <span className="font-label text-label-md text-on-surface-variant">PMMS</span>
-        <h1 className="font-headline text-headline-lg text-on-surface">Sign in</h1>
-        <p className="font-body text-body-md text-on-surface-variant">
-          Project Manpower Management System
+        <h2 className="font-headline text-headline-lg text-on-surface">Sign in</h2>
+        <p className="font-body text-body-sm text-on-surface-variant">
+          Enter your institutional username or email to continue.
         </p>
       </div>
 
@@ -66,7 +84,7 @@ export function LoginPage() {
             id="login-identifier"
             type="text"
             autoComplete="username"
-            placeholder="admin or name@organization.org"
+            placeholder="username or name@srhu.edu.in"
             hasError={Boolean(fieldErrors.identifier)}
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}

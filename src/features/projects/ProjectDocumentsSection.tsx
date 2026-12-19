@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Download, Eye, FileText, Trash2, Upload } from 'lucide-react';
+import { CheckCircle2, Download, Eye, FileText, Trash2, Upload, X } from 'lucide-react';
 import { extractErrorMessage } from '../../api/client';
 import { projectsApi } from '../../api/projects.api';
 import { FormError } from '../../components/form/FormError';
@@ -40,8 +40,11 @@ export function ProjectDocumentsSection({
 }: ProjectDocumentsSectionProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [description, setDescription] = useState('');
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const [recentDocId, setRecentDocId] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const [actionError, setActionError] = useState<string | null>(null);
@@ -51,9 +54,9 @@ export function ProjectDocumentsSection({
   const [archiveSaving, setArchiveSaving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function selectCandidateFile(file: File | null) {
     setUploadError(null);
-    const file = e.target.files?.[0] || null;
+    setUploadSuccess(null);
     if (!file) {
       setSelectedFile(null);
       return;
@@ -62,10 +65,20 @@ export function ProjectDocumentsSection({
     if (validationError) {
       setUploadError(validationError);
       setSelectedFile(null);
-      e.target.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     setSelectedFile(file);
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    selectCandidateFile(e.target.files?.[0] || null);
+  }
+
+  function clearSelectedFile() {
+    setSelectedFile(null);
+    setUploadError(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   }
 
   async function handleUpload(e: React.FormEvent) {
@@ -75,12 +88,15 @@ export function ProjectDocumentsSection({
       return;
     }
     setUploadError(null);
+    setUploadSuccess(null);
     setUploading(true);
     try {
-      await projectsApi.uploadDocument(projectId, selectedFile, description);
+      const created = await projectsApi.uploadDocument(projectId, selectedFile, description);
       setSelectedFile(null);
       setDescription('');
       if (fileInputRef.current) fileInputRef.current.value = '';
+      setRecentDocId(created.document_id);
+      setUploadSuccess(`Uploaded "${created.file_name}" (${formatFileSize(created.file_size)}).`);
       await onChanged();
     } catch (err) {
       setUploadError(extractErrorMessage(err));
@@ -142,11 +158,32 @@ export function ProjectDocumentsSection({
         <form
           onSubmit={handleUpload}
           noValidate
-          className="px-gutter-lg py-gutter-md border-b border-outline-variant bg-surface flex flex-col gap-gutter-sm"
+          className="px-gutter-lg py-gutter-md border-b border-outline-variant bg-surface flex flex-col gap-gutter-md"
         >
           <FormError message={uploadError} />
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-end">
-            <div className="md:col-span-5">
+
+          {uploadSuccess ? (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded border border-on-status-success/30 bg-status-success text-on-status-success"
+            >
+              <div className="flex items-center gap-gutter-sm min-w-0">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span className="font-label text-label-md truncate">{uploadSuccess}</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss upload confirmation"
+                onClick={() => setUploadSuccess(null)}
+                className="p-1 rounded hover:bg-on-status-success/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-start">
+            <div className="md:col-span-6">
               <FormField
                 label="Choose document"
                 htmlFor={`doc-upload-file-${projectId}`}
@@ -158,11 +195,71 @@ export function ProjectDocumentsSection({
                   type="file"
                   accept={ACCEPTED_DOCUMENT_EXTENSIONS}
                   onChange={handleFileChange}
-                  className="block w-full text-body-sm text-on-surface-variant file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-outline-variant file:bg-surface-container-lowest file:font-label file:text-label-md file:text-on-surface hover:file:bg-surface-container-low cursor-pointer"
+                  className="sr-only"
                 />
+
+                {!selectedFile ? (
+                  <label
+                    htmlFor={`doc-upload-file-${projectId}`}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragActive(true);
+                    }}
+                    onDragLeave={() => setDragActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragActive(false);
+                      selectCandidateFile(e.dataTransfer.files?.[0] || null);
+                    }}
+                    className={`flex items-center justify-between gap-gutter-md px-gutter-md py-3 rounded border border-dashed transition-colors duration-state-change cursor-pointer ${
+                      dragActive
+                        ? 'border-primary bg-primary-container text-on-primary-container'
+                        : 'border-outline bg-surface-container-lowest text-on-surface-variant hover:border-primary hover:bg-surface-container-low'
+                    }`}
+                  >
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <Upload className="w-4 h-4 text-primary shrink-0" />
+                      <span className="font-body text-body-sm truncate">
+                        Click to choose or drop a file here
+                      </span>
+                    </div>
+                    <span className="px-2.5 py-1 rounded border border-outline-variant bg-surface-container-lowest font-label text-label-sm text-on-surface shrink-0">
+                      Browse
+                    </span>
+                  </label>
+                ) : (
+                  <div className="flex items-center justify-between gap-gutter-sm px-gutter-md py-2.5 rounded border border-primary bg-primary-container/60">
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <FileText className="w-4 h-4 text-primary shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-label text-label-md text-on-surface truncate">
+                          {selectedFile.name}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                          <span className="font-body text-label-sm text-on-surface-variant tabular-nums">
+                            {formatFileSize(selectedFile.size)}
+                          </span>
+                          <span className="inline-flex px-2 py-0.5 rounded-full bg-status-warning text-on-status-warning font-label text-label-sm">
+                            Ready — click Upload to save
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Clear selected file"
+                      onClick={clearSelectedFile}
+                      disabled={uploading}
+                      className="p-1.5 rounded text-on-surface-variant hover:text-error hover:bg-error-container cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </FormField>
             </div>
-            <div className="md:col-span-5">
+
+            <div className="md:col-span-4">
               <FormField label="Notes / label (optional)" htmlFor={`doc-upload-desc-${projectId}`}>
                 <Input
                   id={`doc-upload-desc-${projectId}`}
@@ -174,10 +271,15 @@ export function ProjectDocumentsSection({
                 />
               </FormField>
             </div>
-            <div className="md:col-span-2 flex justify-end">
-              <Button type="submit" loading={uploading} disabled={!selectedFile}>
+
+            <div className="md:col-span-2 md:pt-6 flex justify-end">
+              <Button
+                type="submit"
+                disabled={!selectedFile || uploading}
+                className="w-full md:w-auto"
+              >
                 <Upload className="w-4 h-4" />
-                Upload
+                {uploading ? 'Uploading...' : 'Upload'}
               </Button>
             </div>
           </div>
@@ -210,13 +312,28 @@ export function ProjectDocumentsSection({
               {documents.map((doc) => {
                 const isOpening = openingId === doc.document_id;
                 const canPreview = canPreviewDocumentMime(doc.mime_type);
+                const isRecentlyUploaded = recentDocId === doc.document_id;
                 return (
-                  <tr key={doc.document_id} className="hover:bg-surface-container-low/50">
+                  <tr
+                    key={doc.document_id}
+                    className={
+                      isRecentlyUploaded
+                        ? 'bg-status-success/40 hover:bg-status-success/60 transition-colors'
+                        : 'hover:bg-surface-container-low/50'
+                    }
+                  >
                     <td className="px-gutter-md py-gutter-sm">
                       <div className="flex items-start gap-2">
                         <FileText className="w-4 h-4 text-on-surface-variant mt-0.5 shrink-0" />
                         <div className="flex flex-col">
-                          <span className="font-label text-label-md text-on-surface">{doc.file_name}</span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-label text-label-md text-on-surface">{doc.file_name}</span>
+                            {isRecentlyUploaded ? (
+                              <span className="inline-flex px-2 py-0.5 rounded-full bg-status-success text-on-status-success font-label text-label-sm">
+                                Uploaded
+                              </span>
+                            ) : null}
+                          </div>
                           {doc.description ? (
                             <span className="text-label-sm text-on-surface-variant">{doc.description}</span>
                           ) : null}

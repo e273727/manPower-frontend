@@ -13,6 +13,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
 import { EmployeeRecord, MasterItem } from '../../types';
 import { toDateInput } from '../../utils/formatDate';
+import { formatRoleLabel } from '../../utils/roles';
 
 export function EmployeeListPage() {
   const navigate = useNavigate();
@@ -110,7 +111,17 @@ export function EmployeeListPage() {
     {
       key: 'designation',
       header: 'Designation',
-      render: (r) => <span className="text-on-surface-variant">{r.designation.designation_name}</span>,
+      render: (r) => (
+        <div className="flex flex-col">
+          <span className="text-on-surface-variant">{r.designation.designation_name}</span>
+          {r.userAccount ? (
+            <span className="text-label-sm text-primary">
+              Role: {formatRoleLabel(r.userAccount.role.role_name)}
+              {!r.userAccount.is_active ? ' (Disabled)' : ''}
+            </span>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: 'unit',
@@ -129,17 +140,18 @@ export function EmployeeListPage() {
     {
       key: 'projects',
       header: 'Projects',
-      nowrap: true,
       render: (r) => {
         const count = r.active_projects_count ?? 0;
-        const codes = (r.active_projects ?? []).map((p) => p.project_code).join(', ');
+        const names = (r.active_projects ?? []).map((p) => p.project_name).join(', ');
         return (
-          <div className="flex flex-col">
-            <span className="tabular-nums text-on-surface">
+          <div className="flex flex-col max-w-[220px]">
+            <span className="tabular-nums text-on-surface whitespace-nowrap">
               {count === 1 ? '1 active' : `${count} active`}
             </span>
-            {codes ? (
-              <span className="text-label-sm text-on-surface-variant tabular-nums">{codes}</span>
+            {names ? (
+              <span className="text-label-sm text-on-surface-variant truncate" title={names}>
+                {names}
+              </span>
             ) : null}
           </div>
         );

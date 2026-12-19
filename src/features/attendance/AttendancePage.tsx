@@ -430,7 +430,7 @@ export function AttendancePage() {
                 <option value="">Select project...</option>
                 {projects.map((p) => (
                   <option key={p.project_id} value={p.project_id}>
-                    {p.project_code} — {p.project_name}
+                    {p.project_code ? `${p.project_code} — ${p.project_name}` : p.project_name}
                   </option>
                 ))}
               </Select>
@@ -541,8 +541,10 @@ export function AttendancePage() {
                   <StatusBadge status={submission.submission_status} />
                 </div>
                 <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                  {submission.project.project_code} · {submission.attendance_month.slice(0, 7)} ·{' '}
-                  {submission.total_days_in_month} total days in month
+                  {submission.project.project_code
+                    ? `${submission.project.project_code} · `
+                    : `${submission.project.project_name} · `}
+                  {submission.attendance_month.slice(0, 7)} · {submission.total_days_in_month} total days in month
                 </p>
               </div>
 
@@ -772,7 +774,9 @@ export function AttendancePage() {
                   <tr key={s.submission_id} className="hover:bg-surface-container-low/50">
                     <td className="px-gutter-md py-gutter-sm">
                       <span className="font-label text-label-md text-on-surface">
-                        {s.project.project_code} — {s.project.project_name}
+                        {s.project.project_code
+                          ? `${s.project.project_code} — ${s.project.project_name}`
+                          : s.project.project_name}
                       </span>
                     </td>
                     <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant">
