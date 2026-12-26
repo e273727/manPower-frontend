@@ -8,7 +8,7 @@ import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { ProjectDocumentRecord } from '../../types';
-import { toDateInput } from '../../utils/formatDate';
+import { formatDisplayDate } from '../../utils/formatDate';
 import {
   ACCEPTED_DOCUMENT_EXTENSIONS,
   canPreviewDocumentMime,
@@ -347,7 +347,7 @@ export function ProjectDocumentsSection({
                       {doc.uploadedByUser.employee.employee_name} ({doc.uploadedByUser.employee.employee_code})
                     </td>
                     <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
-                      {toDateInput(doc.created_at)}
+                      {formatDisplayDate(doc.created_at)}
                     </td>
                     <td className="px-gutter-md py-gutter-sm text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-gutter-md">

@@ -86,7 +86,7 @@ export function AppRouter() {
           path="/employees/:id"
           element={
             <ProtectedRoute>
-              <RoleRoute allowedRoles={['HR Manager']}>
+              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Incharge']}>
                 <EmployeeProfilePage />
               </RoleRoute>
             </ProtectedRoute>
@@ -107,7 +107,7 @@ export function AppRouter() {
           path="/projects"
           element={
             <ProtectedRoute>
-              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Manager']}>
+              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Incharge']}>
                 <ProjectListPage />
               </RoleRoute>
             </ProtectedRoute>
@@ -127,7 +127,7 @@ export function AppRouter() {
           path="/projects/:id"
           element={
             <ProtectedRoute>
-              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Manager']}>
+              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Incharge']}>
                 <ProjectDetailPage />
               </RoleRoute>
             </ProtectedRoute>
@@ -148,7 +148,7 @@ export function AppRouter() {
           path="/attendance"
           element={
             <ProtectedRoute>
-              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Manager']}>
+              <RoleRoute allowedRoles={['Super Admin', 'HR Manager', 'Project Incharge']}>
                 <AttendancePage />
               </RoleRoute>
             </ProtectedRoute>

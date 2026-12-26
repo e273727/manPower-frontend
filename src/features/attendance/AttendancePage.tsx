@@ -49,7 +49,7 @@ export function AttendancePage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const isPM = user?.role_name === 'Project Manager';
+  const isPM = user?.role_name === 'Project Incharge';
   const isHR = user?.role_name === 'HR Manager';
 
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -70,7 +70,7 @@ export function AttendancePage() {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const [confirmAction, setConfirmAction] = useState<'submit' | 'verify' | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'submit' | 'verify' | 'delete' | null>(null);
   const [bulkScope, setBulkScope] = useState<'all' | 'verified_only'>('all');
   const [bulkExportLoading, setBulkExportLoading] = useState(false);
 
@@ -173,13 +173,30 @@ export function AttendancePage() {
       delete next[entryId];
       return next;
     });
-    setDrafts((prev) => ({
-      ...prev,
-      [entryId]: {
-        ...(prev[entryId] || { days_present: '0', days_absent: '0' }),
+    setDrafts((prev) => {
+      const current = prev[entryId] || { days_present: '0', days_absent: '0' };
+      const updated: EntryDraft = {
+        ...current,
         [field]: value,
-      },
-    }));
+      };
+      if (field === 'days_present' && submission) {
+        if (value === '') {
+          updated.days_absent = '';
+        } else {
+          const present = Number(value);
+          if (!Number.isNaN(present) && present >= 0) {
+            const remaining = Number(
+              Math.max(0, submission.total_days_in_month - present).toFixed(1),
+            );
+            updated.days_absent = String(remaining);
+          }
+        }
+      }
+      return {
+        ...prev,
+        [entryId]: updated,
+      };
+    });
   }
 
   async function handleInitializeDraft() {
@@ -292,6 +309,17 @@ export function AttendancePage() {
     setError(null);
     setSuccessMsg(null);
     try {
+      if (confirmAction === 'delete') {
+        await attendanceApi.deleteDraft(submission.submission_id);
+        setSubmission(null);
+        setDrafts({});
+        setRowErrors({});
+        setConfirmAction(null);
+        await loadRecentSubmissions();
+        setSuccessMsg('Draft attendance deleted.');
+        return;
+      }
+
       if (canEditEntries && submission.entries.length > 0) {
         const savedOk = await handleSaveAllAttendance();
         if (!savedOk) {
@@ -690,7 +718,7 @@ export function AttendancePage() {
             <div className="px-gutter-lg py-gutter-md border-t border-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
               <div className="font-body text-body-sm text-on-surface-variant">
                 {canEditEntries
-                  ? 'Enter days present and days absent directly in the table and save.'
+                  ? 'Enter days present — days absent auto-calculates from the month total (you can still override it).'
                   : ''}
               </div>
 
@@ -698,6 +726,17 @@ export function AttendancePage() {
                 {canEditEntries && submission.entries.length > 0 ? (
                   <Button type="submit" loading={saving}>
                     Save attendance
+                  </Button>
+                ) : null}
+
+                {isPM && submission.submission_status === 'DRAFT' ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    onClick={() => setConfirmAction('delete')}
+                    loading={actionLoading}
+                  >
+                    Delete draft
                   </Button>
                 ) : null}
 
@@ -821,13 +860,28 @@ export function AttendancePage() {
 
       <ConfirmDialog
         open={Boolean(confirmAction)}
-        title={confirmAction === 'submit' ? 'Submit attendance' : 'Verify attendance'}
-        description={
-          confirmAction === 'submit'
-            ? 'Submitting locks days present and sends this monthly sheet to HR for verification.'
-            : 'Verifying locks all attendance entries and marks the sheet ready for Finance export.'
+        title={
+          confirmAction === 'delete'
+            ? 'Delete draft attendance'
+            : confirmAction === 'submit'
+              ? 'Submit attendance'
+              : 'Verify attendance'
         }
-        confirmLabel={confirmAction === 'submit' ? 'Submit' : 'Verify'}
+        description={
+          confirmAction === 'delete'
+            ? 'This permanently removes the draft attendance sheet and its entries for this month. You can initialize a new draft afterward.'
+            : confirmAction === 'submit'
+              ? 'Submitting locks days present and sends this monthly sheet to HR for verification.'
+              : 'Verifying locks all attendance entries and marks the sheet ready for Finance export.'
+        }
+        confirmLabel={
+          confirmAction === 'delete'
+            ? 'Delete draft'
+            : confirmAction === 'submit'
+              ? 'Submit'
+              : 'Verify'
+        }
+        variant={confirmAction === 'delete' ? 'destructive' : 'primary'}
         loading={actionLoading}
         onConfirm={handleConfirmWorkflow}
         onCancel={() => setConfirmAction(null)}

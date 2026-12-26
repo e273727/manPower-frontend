@@ -2,24 +2,24 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../../api/client';
+import { dashboardApi } from '../../api/dashboard.api';
 import { projectsApi } from '../../api/projects.api';
 import { FormError } from '../../components/form/FormError';
 import { DataTable, DataTableColumn } from '../../components/table/DataTable';
 import { Button } from '../../components/ui/Button';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
-import { ProjectRecord, ProjectStatus } from '../../types';
-import { toDateInput } from '../../utils/formatDate';
+import { DashboardCounts, ProjectRecord, ProjectStatus } from '../../types';
+import { formatDisplayDate } from '../../utils/formatDate';
 
-const STATUSES: ProjectStatus[] = ['PLANNED', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
+const STATUSES: ProjectStatus[] = ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
 
 export function ProjectListPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const isPM = user?.role_name === 'Project Manager';
+  const isPM = user?.role_name === 'Project Incharge';
   const isSuperAdmin = user?.role_name === 'Super Admin';
   const canEditProjects = user?.role_name === 'HR Manager';
   const pageTitle = isPM ? 'My projects' : 'Projects';
@@ -30,13 +30,9 @@ export function ProjectListPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search);
   const [statusFilter, setStatusFilter] = useState('');
-  const [activeFilter, setActiveFilter] = useState('true');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [archiveTarget, setArchiveTarget] = useState<ProjectRecord | null>(null);
-  const [archiveSaving, setArchiveSaving] = useState(false);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [counts, setCounts] = useState<DashboardCounts | null>(null);
 
   const loadProjects = useCallback(async () => {
     setLoading(true);
@@ -47,7 +43,7 @@ export function ProjectListPage() {
         pageSize: 20,
         ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
         ...(statusFilter ? { activity_status: statusFilter } : {}),
-        ...(activeFilter ? { is_active: activeFilter } : {}),
+        is_active: 'true',
       });
       setProjects(res.items);
       setTotal(res.total);
@@ -56,26 +52,24 @@ export function ProjectListPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, statusFilter, activeFilter]);
+  }, [page, debouncedSearch, statusFilter]);
+
+  const loadCounts = useCallback(async () => {
+    try {
+      const data = await dashboardApi.getCounts();
+      setCounts(data);
+    } catch {
+      // non-blocking summary strip
+    }
+  }, []);
 
   useEffect(() => {
     void loadProjects();
   }, [loadProjects]);
 
-  async function handleConfirmArchive() {
-    if (!archiveTarget) return;
-    setArchiveSaving(true);
-    setArchiveError(null);
-    try {
-      await projectsApi.toggleStatus(archiveTarget.project_id, !archiveTarget.is_active);
-      setArchiveTarget(null);
-      await loadProjects();
-    } catch (err) {
-      setArchiveError(extractErrorMessage(err));
-    } finally {
-      setArchiveSaving(false);
-    }
-  }
+  useEffect(() => {
+    void loadCounts();
+  }, [loadCounts]);
 
   const columns: DataTableColumn<ProjectRecord>[] = [
     ...(isSuperAdmin
@@ -126,8 +120,8 @@ export function ProjectListPage() {
       nowrap: true,
       render: (r) => (
         <span className="tabular-nums text-on-surface-variant">
-          {toDateInput(r.project_starting_date)}
-          {r.project_ending_date ? ` → ${toDateInput(r.project_ending_date)}` : ' → Open'}
+          {formatDisplayDate(r.project_starting_date)}
+          {r.project_ending_date ? ` → ${formatDisplayDate(r.project_ending_date)}` : ' → Open'}
         </span>
       ),
     },
@@ -138,10 +132,14 @@ export function ProjectListPage() {
       render: (r) => <StatusBadge status={r.activity_status} />,
     },
     {
-      key: 'active',
-      header: 'Visibility',
+      key: 'active_employees',
+      header: 'Active employees',
       nowrap: true,
-      render: (r) => <StatusBadge status={r.is_active} />,
+      render: (r) => (
+        <span className="tabular-nums text-on-surface">
+          {r.active_employees_count ?? 0}
+        </span>
+      ),
     },
     {
       key: 'actions',
@@ -164,18 +162,6 @@ export function ProjectListPage() {
               className="font-label text-label-md text-primary hover:underline"
             >
               Edit
-            </button>
-          ) : null}
-          {isSuperAdmin ? (
-            <button
-              type="button"
-              onClick={() => {
-                setArchiveTarget(r);
-                setArchiveError(null);
-              }}
-              className="font-label text-label-md text-on-surface-variant hover:text-on-surface hover:underline"
-            >
-              {r.is_active ? 'Archive' : 'Restore'}
             </button>
           ) : null}
         </div>
@@ -204,6 +190,44 @@ export function ProjectListPage() {
 
       <FormError message={error} />
 
+      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+        {[
+          {
+            key: 'projects',
+            label: isPM ? 'My projects' : 'Projects',
+            value: counts ? counts.projects.total : '—',
+            subtitle: counts ? `${counts.projects.active} active` : '',
+          },
+          {
+            key: 'employees',
+            label: 'Employees',
+            value: counts ? counts.employees.total : '—',
+            subtitle: counts ? `${counts.employees.active} active` : '',
+          },
+          {
+            key: 'active_allocations',
+            label: 'Active allocations',
+            value: counts ? counts.active_allocations : '—',
+            subtitle: 'allocated',
+          },
+        ].map((card) => (
+          <div
+            key={card.key}
+            className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col justify-between gap-gutter-sm"
+          >
+            <span className="font-label text-label-md text-on-surface-variant">{card.label}</span>
+            <div className="flex items-baseline justify-between gap-gutter-sm">
+              <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                {card.value}
+              </span>
+              <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                {card.subtitle}
+              </span>
+            </div>
+          </div>
+        ))}
+      </section>
+
       <DataTable
         columns={columns}
         data={projects}
@@ -230,48 +254,11 @@ export function ProjectListPage() {
               ...STATUSES.map((s) => ({ label: s, value: s })),
             ],
           },
-          {
-            key: 'active',
-            label: 'Filter by visibility',
-            value: activeFilter,
-            onChange: (v) => {
-              setActiveFilter(v);
-              setPage(1);
-            },
-            options: [
-              { label: 'Visible only', value: 'true' },
-              { label: 'Archived only', value: 'false' },
-              { label: 'All', value: '' },
-            ],
-          },
         ]}
         page={page}
         pageSize={20}
         total={total}
         onPageChange={setPage}
-      />
-
-      <ConfirmDialog
-        open={Boolean(archiveTarget)}
-        title={archiveTarget?.is_active ? 'Archive project' : 'Restore project'}
-        description={
-          archiveTarget
-            ? (() => {
-                const label = archiveTarget.project_code
-                  ? `${archiveTarget.project_code} · ${archiveTarget.project_name}`
-                  : archiveTarget.project_name;
-                return archiveTarget.is_active
-                  ? `Archive "${label}"? It will be hidden from default lists, but its history is kept.`
-                  : `Restore "${label}"? It will become visible again in default lists.`;
-              })()
-            : undefined
-        }
-        confirmLabel={archiveTarget?.is_active ? 'Archive' : 'Restore'}
-        variant={archiveTarget?.is_active ? 'destructive' : 'primary'}
-        loading={archiveSaving}
-        error={archiveError}
-        onConfirm={handleConfirmArchive}
-        onCancel={() => setArchiveTarget(null)}
       />
     </AppLayout>
   );

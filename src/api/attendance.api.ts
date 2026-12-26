@@ -88,6 +88,12 @@ export const attendanceApi = {
     );
     return res.data.submission;
   },
+  async deleteDraft(id: number) {
+    const res = await apiClient.delete<{ deleted: boolean; submission_id: number }>(
+      `/attendance/submissions/${id}`,
+    );
+    return res.data;
+  },
   async verify(id: number) {
     const res = await apiClient.post<{ submission: AttendanceSubmissionDetail }>(
       `/attendance/submissions/${id}/verify`,

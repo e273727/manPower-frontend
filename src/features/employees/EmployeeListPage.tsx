@@ -7,12 +7,11 @@ import { mastersApi } from '../../api/masters.api';
 import { FormError } from '../../components/form/FormError';
 import { DataTable, DataTableColumn } from '../../components/table/DataTable';
 import { Button } from '../../components/ui/Button';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
 import { EmployeeRecord, MasterItem } from '../../types';
-import { toDateInput } from '../../utils/formatDate';
+import { formatDisplayDate } from '../../utils/formatDate';
 import { formatRoleLabel } from '../../utils/roles';
 
 export function EmployeeListPage() {
@@ -25,13 +24,8 @@ export function EmployeeListPage() {
   const [unitFilter, setUnitFilter] = useState('');
   const [designationFilter, setDesignationFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [visibilityFilter, setVisibilityFilter] = useState('true');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [archiveTarget, setArchiveTarget] = useState<EmployeeRecord | null>(null);
-  const [archiveSaving, setArchiveSaving] = useState(false);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
 
   const [units, setUnits] = useState<MasterItem[]>([]);
   const [designations, setDesignations] = useState<MasterItem[]>([]);
@@ -47,7 +41,6 @@ export function EmployeeListPage() {
         ...(unitFilter ? { unit_id: unitFilter } : {}),
         ...(designationFilter ? { designation_id: designationFilter } : {}),
         ...(statusFilter ? { activity_status: statusFilter } : {}),
-        ...(visibilityFilter ? { is_active: visibilityFilter } : {}),
       });
       setEmployees(res.items);
       setTotal(res.total);
@@ -56,7 +49,7 @@ export function EmployeeListPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, unitFilter, designationFilter, statusFilter, visibilityFilter]);
+  }, [page, debouncedSearch, unitFilter, designationFilter, statusFilter]);
 
   useEffect(() => {
     void loadEmployees();
@@ -74,27 +67,12 @@ export function EmployeeListPage() {
       .catch(() => {});
   }, []);
 
-  async function handleConfirmArchive() {
-    if (!archiveTarget) return;
-    setArchiveSaving(true);
-    setArchiveError(null);
-    try {
-      await employeesApi.toggleStatus(archiveTarget.employee_id, !archiveTarget.is_active);
-      setArchiveTarget(null);
-      await loadEmployees();
-    } catch (err) {
-      setArchiveError(extractErrorMessage(err));
-    } finally {
-      setArchiveSaving(false);
-    }
-  }
-
   const columns: DataTableColumn<EmployeeRecord>[] = [
     {
       key: 'code',
       header: 'Code',
       nowrap: true,
-      render: (r) => <span className="tabular-nums text-on-surface-variant">{r.employee_code}</span>,
+      render: (r) => <span className="tabular-nums font-label text-label-md text-on-surface">{r.employee_code}</span>,
     },
     {
       key: 'name',
@@ -103,7 +81,10 @@ export function EmployeeListPage() {
         <div className="flex flex-col">
           <span className="font-label text-label-md text-on-surface">{r.employee_name}</span>
           <span className="text-label-sm text-on-surface-variant">
-            {r.employee_email || (r.guardian_name ? `S/o, D/o ${r.guardian_name}` : '—')}
+            {r.employee_email ||
+              (r.guardian_name
+                ? `${r.guardian_relationship || 'Guardian'}: ${r.guardian_name}`
+                : '—')}
           </span>
         </div>
       ),
@@ -129,7 +110,7 @@ export function EmployeeListPage() {
       render: (r) => (
         <div className="flex flex-col">
           <span className="text-on-surface-variant">
-            {r.unit.department.department_name} · {r.unit.unit_name}
+            {r.unit.unit_name}
           </span>
           <span className="text-label-sm text-on-surface-variant">
             {r.job_posting_location || '—'}
@@ -163,10 +144,10 @@ export function EmployeeListPage() {
       nowrap: true,
       render: (r) => (
         <div className="flex flex-col tabular-nums">
-          <span className="text-on-surface-variant">{toDateInput(r.employee_joining_date)}</span>
+          <span className="text-on-surface-variant">{formatDisplayDate(r.employee_joining_date)}</span>
           {r.contract_end_date ? (
             <span className="text-label-sm text-on-surface-variant">
-              End: {toDateInput(r.contract_end_date)}
+              End: {formatDisplayDate(r.contract_end_date)}
             </span>
           ) : null}
         </div>
@@ -179,36 +160,18 @@ export function EmployeeListPage() {
       render: (r) => <StatusBadge status={r.employee_activity_status} />,
     },
     {
-      key: 'visibility',
-      header: 'Visibility',
-      nowrap: true,
-      render: (r) => <StatusBadge status={r.is_active} />,
-    },
-    {
       key: 'actions',
       header: 'Actions',
       align: 'right',
       nowrap: true,
       render: (r) => (
-        <div className="inline-flex items-center gap-gutter-md">
-          <button
-            type="button"
-            onClick={() => navigate(`/employees/${r.employee_id}`)}
-            className="font-label text-label-md text-primary hover:underline"
-          >
-            View
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setArchiveTarget(r);
-              setArchiveError(null);
-            }}
-            className="font-label text-label-md text-on-surface-variant hover:text-on-surface hover:underline"
-          >
-            {r.is_active ? 'Archive' : 'Restore'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => navigate(`/employees/${r.employee_id}`)}
+          className="font-label text-label-md text-primary hover:underline"
+        >
+          View
+        </button>
       ),
     },
   ];
@@ -254,7 +217,7 @@ export function EmployeeListPage() {
             options: [
               { label: 'All units', value: '' },
               ...units.map((u) => ({
-                label: `${u.department_name} · ${u.name}`,
+                label: u.name,
                 value: String(u.id),
               })),
             ],
@@ -287,43 +250,11 @@ export function EmployeeListPage() {
               { label: 'Terminated', value: 'TERMINATED' },
             ],
           },
-          {
-            key: 'visibility',
-            label: 'Filter by visibility',
-            value: visibilityFilter,
-            onChange: (v) => {
-              setVisibilityFilter(v);
-              setPage(1);
-            },
-            options: [
-              { label: 'Visible only', value: 'true' },
-              { label: 'Archived only', value: 'false' },
-              { label: 'All', value: '' },
-            ],
-          },
         ]}
         page={page}
         pageSize={20}
         total={total}
         onPageChange={setPage}
-      />
-
-      <ConfirmDialog
-        open={Boolean(archiveTarget)}
-        title={archiveTarget?.is_active ? 'Archive employee' : 'Restore employee'}
-        description={
-          archiveTarget
-            ? archiveTarget.is_active
-              ? `Archive "${archiveTarget.employee_code} · ${archiveTarget.employee_name}"? It will be hidden from default lists, but its history is kept.`
-              : `Restore "${archiveTarget.employee_code} · ${archiveTarget.employee_name}"? It will become visible again in default lists.`
-            : undefined
-        }
-        confirmLabel={archiveTarget?.is_active ? 'Archive' : 'Restore'}
-        variant={archiveTarget?.is_active ? 'destructive' : 'primary'}
-        loading={archiveSaving}
-        error={archiveError}
-        onConfirm={handleConfirmArchive}
-        onCancel={() => setArchiveTarget(null)}
       />
     </AppLayout>
   );

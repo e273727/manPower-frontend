@@ -11,7 +11,6 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { StatusBadge } from '../../components/ui/StatusBadge';
-import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
 import { MasterItem, UnlinkedEmployeeOption, UserRecord } from '../../types';
@@ -19,7 +18,6 @@ import { formatDisplayDateTime } from '../../utils/formatDate';
 import { formatRoleLabel } from '../../utils/roles';
 
 export function UsersPage() {
-  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -46,10 +44,6 @@ export function UsersPage() {
   const [editRoleId, setEditRoleId] = useState('');
   const [roleSaving, setRoleSaving] = useState(false);
   const [roleEditError, setRoleEditError] = useState<string | null>(null);
-
-  const [statusTarget, setStatusTarget] = useState<UserRecord | null>(null);
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [statusError, setStatusError] = useState<string | null>(null);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -143,22 +137,6 @@ export function UsersPage() {
     }
   }
 
-  async function handleConfirmStatusToggle() {
-    if (!statusTarget) return;
-    const nextIsActive = !statusTarget.is_active || !statusTarget.employee.is_active;
-    setStatusSaving(true);
-    setStatusError(null);
-    try {
-      await usersApi.updateStatus(statusTarget.user_id, nextIsActive);
-      setStatusTarget(null);
-      await loadUsers();
-    } catch (err) {
-      setStatusError(extractErrorMessage(err));
-    } finally {
-      setStatusSaving(false);
-    }
-  }
-
   const columns: DataTableColumn<UserRecord>[] = [
     {
       key: 'username',
@@ -203,31 +181,17 @@ export function UsersPage() {
       align: 'right',
       nowrap: true,
       render: (r) => (
-        <div className="inline-flex items-center gap-gutter-md">
-          <button
-            type="button"
-            onClick={() => {
-              setRoleEditTarget(r);
-              setEditRoleId(String(r.role_id));
-              setRoleEditError(null);
-            }}
-            className="font-label text-label-md text-primary hover:underline"
-          >
-            Edit role
-          </button>
-          {r.user_id !== currentUser?.user_id ? (
-            <button
-              type="button"
-              onClick={() => {
-                setStatusTarget(r);
-                setStatusError(null);
-              }}
-              className="font-label text-label-md text-on-surface-variant hover:text-on-surface hover:underline"
-            >
-              {r.is_active && r.employee.is_active ? 'Archive' : 'Restore'}
-            </button>
-          ) : null}
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setRoleEditTarget(r);
+            setEditRoleId(String(r.role_id));
+            setRoleEditError(null);
+          }}
+          className="font-label text-label-md text-primary hover:underline"
+        >
+          Edit role
+        </button>
       ),
     },
   ];
@@ -410,24 +374,6 @@ export function UsersPage() {
           </Select>
         </FormField>
       </ConfirmDialog>
-
-      <ConfirmDialog
-        open={Boolean(statusTarget)}
-        title={statusTarget?.is_active && statusTarget?.employee.is_active ? 'Archive user' : 'Restore user'}
-        description={
-          statusTarget
-            ? statusTarget.is_active && statusTarget.employee.is_active
-              ? `Archive "${statusTarget.username}"? It will be hidden from default lists and login access will be disabled, while history is kept.`
-              : `Restore "${statusTarget.username}"? It will become visible again in default lists and login access will be re-enabled.`
-            : undefined
-        }
-        confirmLabel={statusTarget?.is_active && statusTarget?.employee.is_active ? 'Archive' : 'Restore'}
-        variant={statusTarget?.is_active && statusTarget?.employee.is_active ? 'destructive' : 'primary'}
-        loading={statusSaving}
-        error={statusError}
-        onConfirm={handleConfirmStatusToggle}
-        onCancel={() => setStatusTarget(null)}
-      />
     </AppLayout>
   );
 }

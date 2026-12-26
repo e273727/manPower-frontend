@@ -62,7 +62,7 @@ export function DashboardPage() {
         {[
           {
             key: 'projects',
-            label: user?.role_name === 'Project Manager' ? 'My projects' : 'Projects',
+            label: user?.role_name === 'Project Incharge' ? 'My projects' : 'Projects',
             value: loading ? '—' : counts?.projects.total ?? 0,
             subtitle: loading ? '' : `${counts?.projects.active ?? 0} active`,
             to: '/projects',
@@ -174,7 +174,7 @@ export function DashboardPage() {
             </>
           ) : null}
 
-          {user?.role_name === 'Project Manager' ? (
+          {user?.role_name === 'Project Incharge' ? (
             <>
               <Link
                 to="/projects"

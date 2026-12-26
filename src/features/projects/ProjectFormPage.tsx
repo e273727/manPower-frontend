@@ -15,6 +15,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
 import { EmployeeOption, ProjectDocumentRecord, ProjectStatus } from '../../types';
 import { toDateInput } from '../../utils/formatDate';
+import { goBack } from '../../utils/navigation';
 import { formatRoleLabel } from '../../utils/roles';
 import {
   ACCEPTED_DOCUMENT_EXTENSIONS,
@@ -24,7 +25,26 @@ import {
 import { isNonNegativeNumber } from '../../utils/validators';
 import { ProjectDocumentsSection } from './ProjectDocumentsSection';
 
-const STATUSES: ProjectStatus[] = ['PLANNED', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
+const STATUSES: ProjectStatus[] = ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
+
+const PROJECT_DURATION_OPTIONS = [
+  { label: '3 months', months: 3 },
+  { label: '6 months', months: 6 },
+  { label: '12 months', months: 12 },
+  { label: '24 months', months: 24 },
+];
+
+function addMonthsToIsoDate(isoDate: string, months: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.slice(0, 10));
+  if (!match || !Number.isInteger(months) || months <= 0) return '';
+  const y = Number(match[1]);
+  const m = Number(match[2]) - 1;
+  const d = Number(match[3]);
+  const target = new Date(Date.UTC(y, m + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, lastDay));
+  return target.toISOString().slice(0, 10);
+}
 
 interface StagedDocument {
   key: string;
@@ -37,7 +57,7 @@ export function ProjectFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isPM = user?.role_name === 'Project Manager';
+  const isPM = user?.role_name === 'Project Incharge';
 
   const [managerOptions, setManagerOptions] = useState<EmployeeOption[]>([]);
   const [loading, setLoading] = useState(isEdit);
@@ -48,7 +68,8 @@ export function ProjectFormPage() {
   const [fundAllocated, setFundAllocated] = useState('');
   const [startingDate, setStartingDate] = useState('');
   const [endingDate, setEndingDate] = useState('');
-  const [activityStatus, setActivityStatus] = useState<ProjectStatus>('PLANNED');
+  const [customMonths, setCustomMonths] = useState('');
+  const [activityStatus, setActivityStatus] = useState<ProjectStatus>('ACTIVE');
   const [managerId, setManagerId] = useState(isPM && user ? String(user.employee_id) : '');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -202,11 +223,11 @@ export function ProjectFormPage() {
       <div className="flex flex-col gap-gutter-lg max-w-3xl">
         <button
           type="button"
-          onClick={() => navigate('/projects')}
+          onClick={() => goBack(navigate, isEdit && id ? `/projects/${id}` : '/projects')}
           className="inline-flex items-center gap-1.5 font-label text-label-md text-on-surface-variant hover:text-on-surface w-fit"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to projects
+          Back
         </button>
 
         {loading ? (
@@ -216,6 +237,11 @@ export function ProjectFormPage() {
         ) : (
           <form
             onSubmit={handleSubmit}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+                e.preventDefault();
+              }
+            }}
             noValidate
             className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-md"
           >
@@ -283,12 +309,77 @@ export function ProjectFormPage() {
               </FormField>
 
               <FormField label="Ending date" htmlFor="prj-end" error={fieldErrors.endingDate}>
-                <DatePicker
-                  id="prj-end"
-                  hasError={Boolean(fieldErrors.endingDate)}
-                  value={endingDate}
-                  onChange={(e) => setEndingDate(e.target.value)}
-                />
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {PROJECT_DURATION_OPTIONS.map((opt) => {
+                      const targetIso = startingDate ? addMonthsToIsoDate(startingDate, opt.months) : '';
+                      const isActive = Boolean(targetIso && endingDate === targetIso);
+                      return (
+                        <button
+                          key={opt.months}
+                          type="button"
+                          disabled={!startingDate}
+                          onClick={() => {
+                            if (!startingDate) return;
+                            setCustomMonths('');
+                            setEndingDate(addMonthsToIsoDate(startingDate, opt.months));
+                          }}
+                          className={`px-2.5 py-1 rounded border font-label text-label-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                            isActive
+                              ? 'bg-primary text-on-primary border-primary'
+                              : 'bg-surface-container-low text-on-surface border-outline-variant hover:border-primary hover:text-primary'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                    <div className="inline-flex items-center gap-1.5">
+                      <input
+                        id="prj-custom-months"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={3}
+                        autoComplete="off"
+                        disabled={!startingDate}
+                        placeholder="Months"
+                        aria-label="Custom duration in months"
+                        value={customMonths}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+                          setCustomMonths(digits);
+                          const m = Number(digits);
+                          if (startingDate && Number.isInteger(m) && m > 0) {
+                            setEndingDate(addMonthsToIsoDate(startingDate, m));
+                          }
+                        }}
+                        className="w-20 px-2 py-1 rounded border border-outline-variant bg-surface-container-lowest text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed"
+                      />
+                      <span className="font-body text-body-sm text-on-surface-variant">months</span>
+                    </div>
+                    {endingDate ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomMonths('');
+                          setEndingDate('');
+                        }}
+                        className="px-2 py-1 font-label text-label-sm text-on-surface-variant hover:text-on-surface hover:underline"
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
+                  <DatePicker
+                    id="prj-end"
+                    hasError={Boolean(fieldErrors.endingDate)}
+                    value={endingDate}
+                    onChange={(e) => {
+                      setCustomMonths('');
+                      setEndingDate(e.target.value);
+                    }}
+                  />
+                </div>
               </FormField>
 
               {isEdit ? (
@@ -419,7 +510,10 @@ export function ProjectFormPage() {
             ) : null}
 
             <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
-              <Button variant="secondary" onClick={() => navigate('/projects')}>
+              <Button
+                variant="secondary"
+                onClick={() => goBack(navigate, isEdit && id ? `/projects/${id}` : '/projects')}
+              >
                 Cancel
               </Button>
               <Button type="submit" loading={saving}>

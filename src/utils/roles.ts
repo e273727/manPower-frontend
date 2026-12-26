@@ -3,7 +3,7 @@ import { RoleName } from '../types';
 export const ROLES: Record<'SUPER_ADMIN' | 'HR_MANAGER' | 'PROJECT_MANAGER', RoleName> = {
   SUPER_ADMIN: 'Super Admin',
   HR_MANAGER: 'HR Manager',
-  PROJECT_MANAGER: 'Project Manager',
+  PROJECT_MANAGER: 'Project Incharge',
 };
 
 export interface NavItem {
@@ -27,7 +27,7 @@ export const ROLE_MENU: Record<RoleName, NavItem[]> = {
     { label: 'Attendance', to: '/attendance' },
     { label: 'Masters', to: '/masters' },
   ],
-  'Project Manager': [
+  'Project Incharge': [
     { label: 'Dashboard', to: '/' },
     { label: 'My projects', to: '/projects' },
     { label: 'Attendance', to: '/attendance' },

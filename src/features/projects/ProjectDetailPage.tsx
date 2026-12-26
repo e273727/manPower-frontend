@@ -24,7 +24,8 @@ import {
   ProjectDocumentRecord,
   ProjectRecord,
 } from '../../types';
-import { toDateInput } from '../../utils/formatDate';
+import { formatDisplayDate, toDateInput } from '../../utils/formatDate';
+import { goBack } from '../../utils/navigation';
 import { formatRoleLabel } from '../../utils/roles';
 import { isNonNegativeNumber } from '../../utils/validators';
 import { DirectAllocationForm } from '../allocations/DirectAllocationForm';
@@ -63,15 +64,12 @@ export function ProjectDetailPage() {
   const [releaseDate, setReleaseDate] = useState('');
   const [releaseSaving, setReleaseSaving] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
-
-  const [archiveTarget, setArchiveTarget] = useState<AllocationRecord | null>(null);
-  const [archiveSaving, setArchiveSaving] = useState(false);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<AllocationRecord | null>(null);
   const [editRole, setEditRole] = useState('');
   const [editStartDate, setEditStartDate] = useState('');
   const [editEndDate, setEditEndDate] = useState('');
   const [editRemuneration, setEditRemuneration] = useState('');
+  const [editRemarks, setEditRemarks] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [showAllocatePanel, setShowAllocatePanel] = useState(false);
@@ -165,27 +163,13 @@ export function ProjectDetailPage() {
     }
   }
 
-  async function handleConfirmArchive() {
-    if (!archiveTarget) return;
-    setArchiveSaving(true);
-    setArchiveError(null);
-    try {
-      await allocationsApi.toggleStatus(archiveTarget.allocation_id, !archiveTarget.is_active);
-      setArchiveTarget(null);
-      await loadProjectData(true);
-    } catch (err) {
-      setArchiveError(extractErrorMessage(err));
-    } finally {
-      setArchiveSaving(false);
-    }
-  }
-
   function openEditDialog(alloc: AllocationRecord) {
     setEditTarget(alloc);
     setEditRole(alloc.project_role);
     setEditStartDate(toDateInput(alloc.allocation_start_date));
     setEditEndDate(toDateInput(alloc.allocation_end_date));
     setEditRemuneration(alloc.remuneration !== null ? String(alloc.remuneration) : '');
+    setEditRemarks(alloc.remarks ?? '');
     setEditError(null);
   }
 
@@ -215,6 +199,7 @@ export function ProjectDetailPage() {
         allocation_start_date: editStartDate,
         allocation_end_date: editEndDate || null,
         remuneration: editRemuneration !== '' ? Number(editRemuneration) : null,
+        remarks: editRemarks.trim() || null,
       });
       setEditTarget(null);
       await loadProjectData(true);
@@ -249,6 +234,12 @@ export function ProjectDetailPage() {
     Boolean(project?.is_active) &&
     (project?.activity_status === 'PLANNED' || project?.activity_status === 'ACTIVE');
 
+  const allocatedEmployeesCount = new Set(
+    allocations
+      .filter((a) => a.is_active && a.allocation_status === 'ALLOCATED')
+      .map((a) => a.employee_id),
+  ).size;
+
   return (
     <AppLayout title="Project detail">
       <FormError message={error} />
@@ -263,16 +254,15 @@ export function ProjectDetailPage() {
             <div className="flex flex-col gap-1">
               <button
                 type="button"
-                onClick={() => navigate('/projects')}
+                onClick={() => goBack(navigate, '/projects')}
                 className="inline-flex items-center gap-1.5 font-label text-label-md text-on-surface-variant hover:text-on-surface w-fit"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Back to projects
+                Back
               </button>
               <div className="flex items-center gap-gutter-sm pt-1">
                 <h2 className="font-headline text-headline-lg text-on-surface">{project.project_name}</h2>
                 <StatusBadge status={project.activity_status} />
-                <StatusBadge status={project.is_active} />
               </div>
               {user?.role_name === 'Super Admin' && project.project_code ? (
                 <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
@@ -386,9 +376,7 @@ export function ProjectDetailPage() {
                 <div>
                   <p className="font-label text-label-sm text-on-surface-variant">Owner unit</p>
                   <p className="font-body text-body-md text-on-surface mt-0.5">
-                    {project.ownerUnit
-                      ? `${project.ownerUnit.unit_name} (${project.ownerUnit.department.department_name})`
-                      : '—'}
+                    {project.ownerUnit ? project.ownerUnit.unit_name : '—'}
                   </p>
                 </div>
                 <div>
@@ -406,14 +394,29 @@ export function ProjectDetailPage() {
                 <div>
                   <p className="font-label text-label-sm text-on-surface-variant">Starting date</p>
                   <p className="font-body text-body-md text-on-surface tabular-nums mt-0.5">
-                    {toDateInput(project.project_starting_date)}
+                    {formatDisplayDate(project.project_starting_date)}
                   </p>
                 </div>
                 <div>
                   <p className="font-label text-label-sm text-on-surface-variant">Ending date</p>
                   <p className="font-body text-body-md text-on-surface tabular-nums mt-0.5">
-                    {project.project_ending_date ? toDateInput(project.project_ending_date) : 'Open-ended'}
+                    {project.project_ending_date ? formatDisplayDate(project.project_ending_date) : 'Open-ended'}
                   </p>
+                </div>
+                <div>
+                  <p className="font-label text-label-sm text-on-surface-variant">Employees allocated</p>
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                    <p className="font-body text-body-md text-on-surface tabular-nums">
+                      {allocatedEmployeesCount}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => selectTab('allocations')}
+                      className="font-label text-label-sm text-primary hover:underline"
+                    >
+                      View allocations
+                    </button>
+                  </div>
                 </div>
               </section>
 
@@ -518,7 +521,7 @@ export function ProjectDetailPage() {
 
               {isHR && project.is_active && !canAllocate ? (
                 <p className="px-gutter-lg py-gutter-sm border-b border-outline-variant bg-surface font-body text-body-sm text-on-surface-variant">
-                  Only Planned or Active projects can receive new employee allocations.
+                  Only Active projects can receive new employee allocations.
                 </p>
               ) : null}
 
@@ -546,18 +549,12 @@ export function ProjectDetailPage() {
                         <tr key={a.allocation_id} className="hover:bg-surface-container-low/50">
                           <td className="px-gutter-md py-gutter-sm">
                             <div className="flex flex-col">
-                              {isHR ? (
-                                <Link
-                                  to={`/employees/${a.employee_id}`}
-                                  className="font-label text-label-md text-on-surface hover:text-primary"
-                                >
-                                  {a.employee.employee_name}
-                                </Link>
-                              ) : (
-                                <span className="font-label text-label-md text-on-surface">
-                                  {a.employee.employee_name}
-                                </span>
-                              )}
+                              <Link
+                                to={`/employees/${a.employee_id}`}
+                                className="font-label text-label-md text-on-surface hover:text-primary hover:underline"
+                              >
+                                {a.employee.employee_name}
+                              </Link>
                               <span className="text-label-sm text-on-surface-variant tabular-nums">
                                 {a.employee.employee_code}
                               </span>
@@ -579,8 +576,8 @@ export function ProjectDetailPage() {
                             </div>
                           </td>
                           <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
-                            {toDateInput(a.allocation_start_date)}
-                            {a.allocation_end_date ? ` → ${toDateInput(a.allocation_end_date)}` : ' → Open'}
+                            {formatDisplayDate(a.allocation_start_date)}
+                            {a.allocation_end_date ? ` → ${formatDisplayDate(a.allocation_end_date)}` : ' → Open'}
                           </td>
                           <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
                             {a.remuneration !== null ? a.remuneration : '—'}
@@ -611,16 +608,6 @@ export function ProjectDetailPage() {
                                     Release
                                   </button>
                                 ) : null}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setArchiveTarget(a);
-                                    setArchiveError(null);
-                                  }}
-                                  className="font-label text-label-md text-on-surface-variant hover:text-on-surface hover:underline"
-                                >
-                                  Archive
-                                </button>
                               </div>
                             </td>
                           ) : null}
@@ -720,22 +707,6 @@ export function ProjectDetailPage() {
       </ConfirmDialog>
 
       <ConfirmDialog
-        open={Boolean(archiveTarget)}
-        title="Archive allocation"
-        description={
-          archiveTarget
-            ? `Archive this allocation for ${archiveTarget.employee.employee_name}? It will be hidden from default lists while its history is kept.`
-            : undefined
-        }
-        confirmLabel="Archive"
-        variant="destructive"
-        loading={archiveSaving}
-        error={archiveError}
-        onConfirm={handleConfirmArchive}
-        onCancel={() => setArchiveTarget(null)}
-      />
-
-      <ConfirmDialog
         open={Boolean(editTarget)}
         title="Edit allocation"
         description={
@@ -780,6 +751,16 @@ export function ProjectDetailPage() {
               min="0"
               value={editRemuneration}
               onChange={(e) => setEditRemuneration(e.target.value)}
+            />
+          </FormField>
+          <FormField label="Remarks" htmlFor="edit-alloc-remarks">
+            <Input
+              id="edit-alloc-remarks"
+              type="text"
+              maxLength={500}
+              placeholder="Optional note (e.g. Yearly Renewal)"
+              value={editRemarks}
+              onChange={(e) => setEditRemarks(e.target.value)}
             />
           </FormField>
         </div>

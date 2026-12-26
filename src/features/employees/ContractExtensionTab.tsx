@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Input } from '../../components/ui/Input';
 import { ContractExtensionRecord } from '../../types';
-import { formatDisplayDateTime, toDateInput } from '../../utils/formatDate';
+import { formatDisplayDate, formatDisplayDateTime, toDateInput } from '../../utils/formatDate';
 
 interface ContractExtensionTabProps {
   employeeId: number;
@@ -237,10 +237,10 @@ export function ContractExtensionTab({
               {history.map((item) => (
                 <tr key={item.extension_id}>
                   <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
-                    {item.previous_end_date ? toDateInput(item.previous_end_date) : 'Open-ended'}
+                    {item.previous_end_date ? formatDisplayDate(item.previous_end_date) : 'Open-ended'}
                   </td>
                   <td className="px-gutter-md py-gutter-sm tabular-nums font-label text-label-md text-on-surface whitespace-nowrap">
-                    {toDateInput(item.new_end_date)}
+                    {formatDisplayDate(item.new_end_date)}
                   </td>
                   <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
                     {item.extension_months ? `+${item.extension_months} mo` : 'Custom date'}

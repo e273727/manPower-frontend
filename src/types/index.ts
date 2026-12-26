@@ -1,4 +1,4 @@
-export type RoleName = 'Super Admin' | 'HR Manager' | 'Project Manager';
+export type RoleName = 'Super Admin' | 'HR Manager' | 'Project Incharge';
 
 export interface AuthUser {
   user_id: number;
@@ -8,18 +8,42 @@ export interface AuthUser {
   username: string;
   employee_name: string;
   employee_email: string | null;
+  must_change_password?: boolean;
 }
 
-export type MasterType = 'departments' | 'units' | 'designations' | 'skills' | 'educations' | 'roles';
+export type MasterType =
+  | 'departments'
+  | 'units'
+  | 'designations'
+  | 'skills'
+  | 'educations'
+  | 'genders'
+  | 'states'
+  | 'districts'
+  | 'pincodes'
+  | 'roles';
 
 export interface MasterItem {
   id: number;
   name: string;
   department_id?: number;
   department_name?: string;
+  state_id?: number;
+  state_name?: string;
+  district_id?: number;
+  district_name?: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface PincodeLookupResult {
+  pincode_id: number;
+  pincode: string;
+  district_id: number;
+  district_name: string;
+  state_id: number;
+  state_name: string;
 }
 
 export interface UserRecord {
@@ -51,6 +75,7 @@ export interface UnlinkedEmployeeOption {
   employee_code: string;
   employee_name: string;
   employee_email: string | null;
+  must_change_password?: boolean;
 }
 
 export type EmployeeActivityStatus = 'ACTIVE' | 'RESIGNED' | 'TERMINATED';
@@ -63,12 +88,24 @@ export interface EmployeeRecord {
   education_id: number | null;
   education_specialization: string | null;
   employee_higher_education: string | null;
+  gender_id?: number | null;
+  employee_address?: string | null;
+  address_line_1?: string | null;
+  address_line_2?: string | null;
+  pincode_id?: number | null;
+  district_id?: number | null;
+  state_id?: number | null;
   employee_telephone: string | null;
+  emergency_contact_number?: string | null;
   employee_dob: string | null;
   guardian_name?: string | null;
+  guardian_relationship?: string | null;
+  aadhaar_number?: string | null;
+  pan_number?: string | null;
   job_posting_location: string | null;
   employment_type?: string;
   designation_id: number;
+  designation_responsibility?: string | null;
   unit_id: number;
   employee_joining_date: string;
   contract_end_date: string | null;
@@ -84,6 +121,22 @@ export interface EmployeeRecord {
   education?: {
     education_id: number;
     education_name: string;
+  } | null;
+  gender?: {
+    gender_id: number;
+    gender_name: string;
+  } | null;
+  state?: {
+    state_id: number;
+    state_name: string;
+  } | null;
+  district?: {
+    district_id: number;
+    district_name: string;
+  } | null;
+  pincode?: {
+    pincode_id: number;
+    pincode: string;
   } | null;
   unit: {
     unit_id: number;
@@ -137,8 +190,21 @@ export interface ContractExtensionRecord {
   };
 }
 
+export interface AdditionalEducationRecord {
+  employee_education_id: number;
+  employee_id: number;
+  education_id: number | null;
+  specialization: string | null;
+  custom_name: string | null;
+  education?: {
+    education_id: number;
+    education_name: string;
+  } | null;
+}
+
 export interface EmployeeDetail extends EmployeeRecord {
   skills: EmployeeSkillRecord[];
+  additionalEducations?: AdditionalEducationRecord[];
   contractHistory: ContractExtensionRecord[];
   managedProjects: Array<{
     project_id: number;
@@ -196,6 +262,7 @@ export interface ProjectRecord {
     unit_name: string;
     department: { department_id: number; department_name: string };
   } | null;
+  active_employees_count?: number;
   _count?: {
     documents: number;
   };
@@ -280,6 +347,22 @@ export interface EligibleEmployeeOption {
   education?: {
     education_id: number;
     education_name: string;
+  } | null;
+  gender?: {
+    gender_id: number;
+    gender_name: string;
+  } | null;
+  state?: {
+    state_id: number;
+    state_name: string;
+  } | null;
+  district?: {
+    district_id: number;
+    district_name: string;
+  } | null;
+  pincode?: {
+    pincode_id: number;
+    pincode: string;
   } | null;
   matched_skill: {
     skill_id: number;

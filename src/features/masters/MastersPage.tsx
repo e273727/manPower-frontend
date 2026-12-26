@@ -9,7 +9,6 @@ import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -22,6 +21,10 @@ const ALL_TABS: Array<{ key: MasterType; label: string; singular: string; superA
   { key: 'designations', label: 'Designations', singular: 'Designation' },
   { key: 'skills', label: 'Skills', singular: 'Skill' },
   { key: 'educations', label: 'Education', singular: 'Education qualification' },
+  { key: 'genders', label: 'Genders', singular: 'Gender' },
+  { key: 'states', label: 'States', singular: 'State' },
+  { key: 'districts', label: 'Districts', singular: 'District' },
+  { key: 'pincodes', label: 'PIN codes', singular: 'PIN code' },
   { key: 'roles', label: 'Roles', singular: 'Role', superAdminOnly: true },
 ];
 
@@ -31,23 +34,25 @@ export function MastersPage() {
   const [activeTab, setActiveTab] = useState<MasterType>('departments');
   const [items, setItems] = useState<MasterItem[]>([]);
   const [departments, setDepartments] = useState<MasterItem[]>([]);
+  const [states, setStates] = useState<MasterItem[]>([]);
+  const [districts, setDistricts] = useState<MasterItem[]>([]);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search);
-  const [statusFilter, setStatusFilter] = useState('true');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
-  const [editingItem, setEditingItem] = useState<MasterItem | null>(null);
   const [name, setName] = useState('');
   const [departmentId, setDepartmentId] = useState('');
+  const [stateId, setStateId] = useState('');
+  const [districtId, setDistrictId] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [statusTarget, setStatusTarget] = useState<MasterItem | null>(null);
-  const [statusSaving, setStatusSaving] = useState(false);
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<MasterItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const canManageCurrentTab =
     activeTab === 'roles'
@@ -62,7 +67,7 @@ export function MastersPage() {
     try {
       const data = await mastersApi.list(activeTab, {
         ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
-        ...(statusFilter ? { is_active: statusFilter } : {}),
+        is_active: 'true',
       });
       setItems(data);
     } catch (err) {
@@ -70,7 +75,7 @@ export function MastersPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab, debouncedSearch, statusFilter]);
+  }, [activeTab, debouncedSearch]);
 
   const loadDepartments = useCallback(async () => {
     try {
@@ -89,21 +94,30 @@ export function MastersPage() {
     if (activeTab === 'units') {
       void loadDepartments();
     }
+    if (activeTab === 'districts' || activeTab === 'pincodes') {
+      mastersApi
+        .list('states', { is_active: 'true' })
+        .then(setStates)
+        .catch(() => {});
+    }
   }, [activeTab, loadDepartments]);
 
+  useEffect(() => {
+    if (activeTab === 'pincodes' && stateId) {
+      mastersApi
+        .list('districts', { is_active: 'true', state_id: stateId })
+        .then(setDistricts)
+        .catch(() => setDistricts([]));
+    } else if (!stateId) {
+      setDistricts([]);
+    }
+  }, [activeTab, stateId]);
+
   function openCreateForm() {
-    setEditingItem(null);
     setName('');
     setDepartmentId('');
-    setFieldErrors({});
-    setFormError(null);
-    setShowForm(true);
-  }
-
-  function openEditForm(item: MasterItem) {
-    setEditingItem(item);
-    setName(item.name);
-    setDepartmentId(item.department_id ? String(item.department_id) : '');
+    setStateId('');
+    setDistrictId('');
     setFieldErrors({});
     setFormError(null);
     setShowForm(true);
@@ -114,7 +128,16 @@ export function MastersPage() {
     setFormError(null);
     const errs: Record<string, string> = {};
     if (!name.trim()) errs.name = `${tabMeta.singular} name is required.`;
+    if (activeTab === 'pincodes' && !/^\d{6}$/.test(name.trim())) {
+      errs.name = 'PIN code must be exactly 6 digits.';
+    }
     if (activeTab === 'units' && !departmentId) errs.departmentId = 'Parent department is required.';
+    if ((activeTab === 'districts' || activeTab === 'pincodes') && !stateId) {
+      errs.stateId = 'State is required.';
+    }
+    if (activeTab === 'pincodes' && !districtId) {
+      errs.districtId = 'District is required.';
+    }
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -123,13 +146,13 @@ export function MastersPage() {
       const payload =
         activeTab === 'units'
           ? { name: name.trim(), department_id: Number(departmentId) }
-          : { name: name.trim() };
+          : activeTab === 'districts'
+            ? { name: name.trim(), state_id: Number(stateId) }
+            : activeTab === 'pincodes'
+              ? { name: name.trim(), state_id: Number(stateId), district_id: Number(districtId) }
+              : { name: name.trim() };
 
-      if (editingItem) {
-        await mastersApi.update(activeTab, editingItem.id, payload);
-      } else {
-        await mastersApi.create(activeTab, payload);
-      }
+      await mastersApi.create(activeTab, payload);
       setShowForm(false);
       await loadItems();
     } catch (err) {
@@ -139,18 +162,19 @@ export function MastersPage() {
     }
   }
 
-  async function handleConfirmStatus() {
-    if (!statusTarget) return;
-    setStatusSaving(true);
-    setStatusError(null);
+  async function handleConfirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await mastersApi.toggleStatus(activeTab, statusTarget.id, !statusTarget.is_active);
-      setStatusTarget(null);
-      await loadItems();
+      const deletedId = deleteTarget.id;
+      await mastersApi.toggleStatus(activeTab, deletedId, false);
+      setItems((prev) => prev.filter((item) => item.id !== deletedId));
+      setDeleteTarget(null);
     } catch (err) {
-      setStatusError(extractErrorMessage(err));
+      setDeleteError(extractErrorMessage(err));
     } finally {
-      setStatusSaving(false);
+      setDeleting(false);
     }
   }
 
@@ -164,52 +188,53 @@ export function MastersPage() {
         </span>
       ),
     },
-    ...(activeTab === 'units'
+    ...(activeTab === 'districts'
       ? [
           {
-            key: 'department',
-            header: 'Department',
+            key: 'state',
+            header: 'State',
             render: (r: MasterItem) => (
-              <span className="text-on-surface-variant">{r.department_name || '—'}</span>
+              <span className="text-on-surface-variant">{r.state_name || '—'}</span>
             ),
           },
         ]
       : []),
-    {
-      key: 'status',
-      header: 'Visibility',
-      nowrap: true,
-      render: (r) => <StatusBadge status={r.is_active} />,
-    },
+    ...(activeTab === 'pincodes'
+      ? [
+          {
+            key: 'district',
+            header: 'District',
+            render: (r: MasterItem) => (
+              <span className="text-on-surface-variant">{r.district_name || '—'}</span>
+            ),
+          },
+          {
+            key: 'state',
+            header: 'State',
+            render: (r: MasterItem) => (
+              <span className="text-on-surface-variant">{r.state_name || '—'}</span>
+            ),
+          },
+        ]
+      : []),
     ...(canManageCurrentTab
       ? [
           {
-            key: 'actions',
-            header: 'Actions',
+            key: 'delete',
+            header: '',
             align: 'right' as const,
             nowrap: true,
             render: (r: MasterItem) => (
-              <div className="inline-flex items-center gap-gutter-md">
-                {activeTab !== 'roles' ? (
-                  <button
-                    type="button"
-                    onClick={() => openEditForm(r)}
-                    className="font-label text-label-md text-primary hover:underline"
-                  >
-                    Edit
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusTarget(r);
-                    setStatusError(null);
-                  }}
-                  className="font-label text-label-md text-on-surface-variant hover:text-on-surface hover:underline"
-                >
-                  {r.is_active ? 'Archive' : 'Restore'}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(r);
+                  setDeleteError(null);
+                }}
+                className="font-label text-label-md text-error hover:underline"
+              >
+                Delete
+              </button>
             ),
           },
         ]
@@ -244,7 +269,6 @@ export function MastersPage() {
                 setActiveTab(tab.key);
                 setShowForm(false);
                 setSearch('');
-                setStatusFilter('true');
               }}
               className={`px-gutter-md py-gutter-sm font-label text-label-md border-b-2 transition-colors duration-state-change ${
                 active
@@ -265,7 +289,7 @@ export function MastersPage() {
           className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg max-w-lg flex flex-col gap-gutter-md"
         >
           <h3 className="font-headline text-headline-md text-on-surface">
-            {editingItem ? `Edit ${tabMeta.singular.toLowerCase()}` : `Add ${tabMeta.singular.toLowerCase()}`}
+            Add {tabMeta.singular.toLowerCase()}
           </h3>
 
           <FormError message={formError} />
@@ -288,6 +312,46 @@ export function MastersPage() {
             </FormField>
           ) : null}
 
+          {activeTab === 'districts' || activeTab === 'pincodes' ? (
+            <FormField label="State" htmlFor="master-state" required error={fieldErrors.stateId}>
+              <Select
+                id="master-state"
+                hasError={Boolean(fieldErrors.stateId)}
+                value={stateId}
+                onChange={(e) => {
+                  setStateId(e.target.value);
+                  setDistrictId('');
+                }}
+              >
+                <option value="">Select state...</option>
+                {states.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          ) : null}
+
+          {activeTab === 'pincodes' ? (
+            <FormField label="District" htmlFor="master-district" required error={fieldErrors.districtId}>
+              <Select
+                id="master-district"
+                hasError={Boolean(fieldErrors.districtId)}
+                disabled={!stateId}
+                value={districtId}
+                onChange={(e) => setDistrictId(e.target.value)}
+              >
+                <option value="">{stateId ? 'Select district...' : 'Select state first'}</option>
+                {districts.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          ) : null}
+
           {activeTab === 'roles' ? (
             <FormField label="Role name" htmlFor="master-role-select" required error={fieldErrors.name}>
               <Select
@@ -299,7 +363,7 @@ export function MastersPage() {
                 <option value="">Select allowed role...</option>
                 <option value="Super Admin">Super Admin</option>
                 <option value="HR Manager">HR Manager</option>
-                <option value="Project Manager">Project Incharge</option>
+                <option value="Project Incharge">Project Incharge</option>
               </Select>
             </FormField>
           ) : (
@@ -336,41 +400,22 @@ export function MastersPage() {
         searchValue={search}
         searchPlaceholder={`Search ${tabMeta.label.toLowerCase()}...`}
         onSearchChange={setSearch}
-        filters={[
-          {
-            key: 'status',
-            label: 'Filter by visibility',
-            value: statusFilter,
-            onChange: setStatusFilter,
-            options: [
-              { label: 'Visible only', value: 'true' },
-              { label: 'Archived only', value: 'false' },
-              { label: 'All', value: '' },
-            ],
-          },
-        ]}
       />
 
       <ConfirmDialog
-        open={Boolean(statusTarget)}
-        title={
-          statusTarget?.is_active
-            ? `Archive ${tabMeta.singular.toLowerCase()}`
-            : `Restore ${tabMeta.singular.toLowerCase()}`
-        }
+        open={Boolean(deleteTarget)}
+        title={`Delete ${tabMeta.singular.toLowerCase()}`}
         description={
-          statusTarget
-            ? statusTarget.is_active
-              ? `Archive "${statusTarget.name}"? It will be hidden from default lists, but its history is kept.`
-              : `Restore "${statusTarget.name}"? It will become visible again in default lists.`
+          deleteTarget
+            ? `Delete "${deleteTarget.name}"? It will be removed from active lists and dropdowns, while existing history is kept.`
             : undefined
         }
-        confirmLabel={statusTarget?.is_active ? 'Archive' : 'Restore'}
-        variant={statusTarget?.is_active ? 'destructive' : 'primary'}
-        loading={statusSaving}
-        error={statusError}
-        onConfirm={handleConfirmStatus}
-        onCancel={() => setStatusTarget(null)}
+        confirmLabel="Delete"
+        variant="destructive"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
       />
     </AppLayout>
   );

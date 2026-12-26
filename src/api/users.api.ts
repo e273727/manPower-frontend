@@ -14,6 +14,10 @@ export const usersApi = {
     const res = await apiClient.post<{ user: UserRecord }>('/users', payload);
     return res.data.user;
   },
+  async createProjectIncharge(payload: { employee_id: number; username: string; password: string }) {
+    const res = await apiClient.post<{ user: UserRecord }>('/users/project-incharge', payload);
+    return res.data.user;
+  },
   async updateRole(userId: number, roleId: number) {
     const res = await apiClient.patch<{ user: UserRecord }>(`/users/${userId}/role`, { role_id: roleId });
     return res.data.user;

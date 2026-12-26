@@ -1,5 +1,6 @@
 import React from 'react';
 import { Search } from 'lucide-react';
+import { Select } from '../ui/Select';
 
 export interface TableFilterOption {
   key: string;
@@ -45,19 +46,19 @@ export function TableToolbar({
         ) : null}
 
         {filters?.map((f) => (
-          <select
+          <Select
             key={f.key}
+            compact
             aria-label={f.label}
             value={f.value}
             onChange={(e) => f.onChange(e.target.value)}
-            className="px-gutter-sm py-1.5 text-body-sm bg-surface-container-lowest border border-outline-variant rounded text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
           >
             {f.options.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         ))}
       </div>
 

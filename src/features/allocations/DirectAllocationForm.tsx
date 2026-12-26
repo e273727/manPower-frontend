@@ -17,7 +17,7 @@ import {
   MasterItem,
   ProjectRecord,
 } from '../../types';
-import { toDateInput } from '../../utils/formatDate';
+import { formatDisplayDate, toDateInput } from '../../utils/formatDate';
 import { isNonNegativeNumber } from '../../utils/validators';
 
 const EMPTY_PROJECTS: ProjectRecord[] = [];
@@ -91,6 +91,7 @@ export function DirectAllocationForm({
   const [projectRole, setProjectRole] = useState('');
   const [roleTouched, setRoleTouched] = useState(false);
   const [remuneration, setRemuneration] = useState('');
+  const [remarks, setRemarks] = useState('');
   const [startDate, setStartDate] = useState(
     lockedProject ? toDateInput(lockedProject.project_starting_date) : '',
   );
@@ -290,6 +291,7 @@ export function DirectAllocationForm({
         remuneration: remuneration !== '' ? Number(remuneration) : null,
         allocation_start_date: startDate,
         allocation_end_date: endDate || null,
+        remarks: remarks.trim() || null,
       });
 
       if (addAnother) {
@@ -302,6 +304,7 @@ export function DirectAllocationForm({
         setProjectRole('');
         setRoleTouched(false);
         setRemuneration('');
+        setRemarks('');
         setDatesTouched(false);
         if (selectedProject) {
           setStartDate(toDateInput(selectedProject.project_starting_date));
@@ -343,7 +346,7 @@ export function DirectAllocationForm({
             label="Project"
             htmlFor={`${uid}-project`}
             required
-            hint="Only Planned and Active projects can receive allocations."
+            hint="Only Active projects can receive allocations."
             error={fieldErrors.projectId}
           >
             <Select
@@ -372,9 +375,9 @@ export function DirectAllocationForm({
               <div>
                 <p className="font-label text-label-sm text-on-surface-variant">Project dates</p>
                 <p className="font-body text-body-md text-on-surface tabular-nums">
-                  {toDateInput(selectedProject.project_starting_date)}
+                  {formatDisplayDate(selectedProject.project_starting_date)}
                   {selectedProject.project_ending_date
-                    ? ` → ${toDateInput(selectedProject.project_ending_date)}`
+                    ? ` → ${formatDisplayDate(selectedProject.project_ending_date)}`
                     : ' → Open'}
                 </p>
               </div>
@@ -574,12 +577,12 @@ export function DirectAllocationForm({
             <span>
               Joining date:{' '}
               <strong className="text-on-surface">
-                {toDateInput(selectedEmployee.employee_joining_date)}
+                {formatDisplayDate(selectedEmployee.employee_joining_date)}
               </strong>{' '}
               · Contract end:{' '}
               <strong className="text-on-surface">
                 {selectedEmployee.contract_end_date
-                  ? toDateInput(selectedEmployee.contract_end_date)
+                  ? formatDisplayDate(selectedEmployee.contract_end_date)
                   : 'Open-ended'}
               </strong>
             </span>
@@ -612,9 +615,9 @@ export function DirectAllocationForm({
                     <span className="font-label">{cp.project_name}</span> ({cp.project_role})
                   </span>
                   <span className="text-label-sm text-on-surface-variant tabular-nums">
-                    {toDateInput(cp.allocation_start_date)}
+                    {formatDisplayDate(cp.allocation_start_date)}
                     {cp.allocation_end_date
-                      ? ` → ${toDateInput(cp.allocation_end_date)}`
+                      ? ` → ${formatDisplayDate(cp.allocation_end_date)}`
                       : ' → Open'}
                   </span>
                 </li>
@@ -660,6 +663,17 @@ export function DirectAllocationForm({
           />
         </FormField>
       </div>
+
+      <FormField label="Remarks" htmlFor="alloc-remarks">
+        <Input
+          id="alloc-remarks"
+          type="text"
+          maxLength={500}
+          placeholder="Optional note (e.g. Yearly Renewal, Extension letter)"
+          value={remarks}
+          onChange={(e) => setRemarks(e.target.value)}
+        />
+      </FormField>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
         <FormField

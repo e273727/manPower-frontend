@@ -31,6 +31,7 @@ export const allocationsApi = {
     remuneration: number | null;
     allocation_start_date: string;
     allocation_end_date: string | null;
+    remarks?: string | null;
   }) {
     const res = await apiClient.post<{ allocation: AllocationRecord }>('/allocations', payload);
     return res.data.allocation;
@@ -42,6 +43,7 @@ export const allocationsApi = {
       remuneration?: number | null;
       allocation_start_date?: string;
       allocation_end_date?: string | null;
+      remarks?: string | null;
     },
   ) {
     const res = await apiClient.patch<{ allocation: AllocationRecord }>(`/allocations/${id}`, payload);
