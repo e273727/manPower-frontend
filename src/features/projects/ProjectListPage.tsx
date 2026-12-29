@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { extractErrorMessage } from '../../api/client';
 import { dashboardApi } from '../../api/dashboard.api';
@@ -31,6 +31,7 @@ export function ProjectListPage() {
   const debouncedSearch = useDebounce(search);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [counts, setCounts] = useState<DashboardCounts | null>(null);
 
@@ -169,6 +170,30 @@ export function ProjectListPage() {
     },
   ];
 
+  async function handleExportExcel() {
+    setExporting(true);
+    setError(null);
+    try {
+      const { blob, filename } = await projectsApi.exportExcel({
+        ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+        ...(statusFilter ? { activity_status: statusFilter } : {}),
+        is_active: 'true',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <AppLayout title={pageTitle}>
       <div className="flex flex-wrap items-center justify-between gap-gutter-md">
@@ -180,17 +205,23 @@ export function ProjectListPage() {
               : 'All organizational projects, timelines, sponsors, and assigned managers.'}
           </p>
         </div>
-        {canEditProjects ? (
-          <Button onClick={() => navigate('/projects/new')}>
-            <Plus className="w-4 h-4" />
-            New project
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <Button variant="secondary" loading={exporting} onClick={() => void handleExportExcel()}>
+            <Download className="w-4 h-4" />
+            Export Excel
           </Button>
-        ) : null}
+          {canEditProjects ? (
+            <Button onClick={() => navigate('/projects/new')}>
+              <Plus className="w-4 h-4" />
+              New project
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <FormError message={error} />
 
-      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
         {[
           {
             key: 'projects',
@@ -200,15 +231,9 @@ export function ProjectListPage() {
           },
           {
             key: 'employees',
-            label: 'Employees',
+            label: isPM ? 'My employees' : 'Employees',
             value: counts ? counts.employees.total : '—',
             subtitle: counts ? `${counts.employees.active} active` : '',
-          },
-          {
-            key: 'active_allocations',
-            label: 'Active allocations',
-            value: counts ? counts.active_allocations : '—',
-            subtitle: 'allocated',
           },
         ].map((card) => (
           <div

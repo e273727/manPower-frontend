@@ -10,7 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Spinner } from '../../components/ui/Spinner';
+import { AttendanceSheetSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -24,7 +24,8 @@ import { formatDisplayDateTime } from '../../utils/formatDate';
 
 interface EntryDraft {
   days_present: string;
-  days_absent: string;
+  paid_leave_days: string;
+  unpaid_leave_days: string;
 }
 
 function defaultMonthValue(): string {
@@ -39,7 +40,8 @@ function buildDraftMap(entries: AttendanceEntryRecord[]): Record<number, EntryDr
   for (const entry of entries) {
     next[entry.entry_id] = {
       days_present: String(entry.days_present),
-      days_absent: String(entry.days_absent),
+      paid_leave_days: String(entry.paid_leave_days),
+      unpaid_leave_days: String(entry.unpaid_leave_days),
     };
   }
   return next;
@@ -165,7 +167,12 @@ export function AttendancePage() {
     setSearchParams(next, { replace: true });
   }
 
-  function updateEntryDraft(entryId: number, field: keyof EntryDraft, value: string) {
+  function updateEntryDraft(
+    entry: AttendanceEntryRecord,
+    field: keyof EntryDraft,
+    value: string,
+  ) {
+    const entryId = entry.entry_id;
     setSuccessMsg(null);
     setRowErrors((prev) => {
       if (!prev[entryId]) return prev;
@@ -174,21 +181,24 @@ export function AttendancePage() {
       return next;
     });
     setDrafts((prev) => {
-      const current = prev[entryId] || { days_present: '0', days_absent: '0' };
+      const current = prev[entryId] || {
+        days_present: '0',
+        paid_leave_days: '0',
+        unpaid_leave_days: '0',
+      };
       const updated: EntryDraft = {
         ...current,
         [field]: value,
       };
-      if (field === 'days_present' && submission) {
-        if (value === '') {
-          updated.days_absent = '';
+      if (field === 'days_present' || field === 'paid_leave_days') {
+        if (updated.days_present === '') {
+          updated.unpaid_leave_days = '';
         } else {
-          const present = Number(value);
-          if (!Number.isNaN(present) && present >= 0) {
-            const remaining = Number(
-              Math.max(0, submission.total_days_in_month - present).toFixed(1),
-            );
-            updated.days_absent = String(remaining);
+          const present = Number(updated.days_present);
+          const paid = updated.paid_leave_days === '' ? 0 : Number(updated.paid_leave_days);
+          if (!Number.isNaN(present) && present >= 0 && !Number.isNaN(paid) && paid >= 0) {
+            const remaining = Math.max(0, Math.round(entry.eligible_days - present - paid));
+            updated.unpaid_leave_days = String(remaining);
           }
         }
       }
@@ -235,6 +245,42 @@ export function AttendancePage() {
     }
   }
 
+  function handleFillEligiblePresent() {
+    if (!submission) return;
+    setError(null);
+    let filledCount = 0;
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const entry of submission.entries) {
+        const cur = next[entry.entry_id] || {
+          days_present: String(entry.days_present),
+          paid_leave_days: String(entry.paid_leave_days),
+          unpaid_leave_days: String(entry.unpaid_leave_days),
+        };
+        const isUntouched =
+          (cur.days_present === '' || Number(cur.days_present) === 0) &&
+          (cur.paid_leave_days === '' || Number(cur.paid_leave_days) === 0) &&
+          (cur.unpaid_leave_days === '' || Number(cur.unpaid_leave_days) === 0);
+        if (isUntouched) {
+          next[entry.entry_id] = {
+            days_present: String(entry.eligible_days),
+            paid_leave_days: '0',
+            unpaid_leave_days: '0',
+          };
+          filledCount += 1;
+        }
+      }
+      return next;
+    });
+    if (filledCount === 0) {
+      setSuccessMsg('All rows already have attendance entered.');
+    } else {
+      setSuccessMsg(
+        `Filled ${filledCount} untouched ${filledCount === 1 ? 'row' : 'rows'} with eligible days as Present. Review any leaves before saving.`,
+      );
+    }
+  }
+
   async function handleSaveAllAttendance(e?: React.FormEvent): Promise<boolean> {
     if (e) e.preventDefault();
     if (!submission || submission.entries.length === 0) return true;
@@ -246,40 +292,65 @@ export function AttendancePage() {
     const payloadEntries: Array<{
       entry_id: number;
       days_present: number;
-      days_absent: number;
+      paid_leave_days: number;
+      unpaid_leave_days: number;
     }> = [];
 
     for (const entry of submission.entries) {
+      const entryMaxPaidLeave =
+        entry.max_paid_leave_days ?? submission.max_paid_leave_days ?? 3;
       const row = drafts[entry.entry_id] || {
         days_present: String(entry.days_present),
-        days_absent: String(entry.days_absent),
+        paid_leave_days: String(entry.paid_leave_days),
+        unpaid_leave_days: String(entry.unpaid_leave_days),
       };
       const present = Number(row.days_present);
-      const absent = Number(row.days_absent);
+      const paidLeave = row.paid_leave_days === '' ? 0 : Number(row.paid_leave_days);
+      const unpaidLeave = Number(row.unpaid_leave_days);
 
       if (
         row.days_present === '' ||
         Number.isNaN(present) ||
         present < 0 ||
-        row.days_absent === '' ||
-        Number.isNaN(absent) ||
-        absent < 0
+        Number.isNaN(paidLeave) ||
+        paidLeave < 0 ||
+        row.unpaid_leave_days === '' ||
+        Number.isNaN(unpaidLeave) ||
+        unpaidLeave < 0
       ) {
         nextErrors[entry.entry_id] = 'Enter valid non-negative numbers for days.';
         continue;
       }
 
-      const totalAccounted = Number((present + absent).toFixed(1));
-      if (totalAccounted > submission.total_days_in_month) {
+      if (
+        !Number.isInteger(present) ||
+        !Number.isInteger(paidLeave) ||
+        !Number.isInteger(unpaidLeave)
+      ) {
+        nextErrors[entry.entry_id] = 'Use whole days only (half-days are not allowed).';
+        continue;
+      }
+
+      if (paidLeave > entryMaxPaidLeave) {
         nextErrors[entry.entry_id] =
-          `Total (${totalAccounted}) exceeds ${submission.total_days_in_month} days.`;
+          entryMaxPaidLeave < (submission.max_paid_leave_days ?? 3)
+            ? `Paid leave cannot exceed ${entryMaxPaidLeave} days (${entry.eligible_days} eligible days).`
+            : `Paid leave cannot exceed ${entryMaxPaidLeave} days per month.`;
+        continue;
+      }
+
+      const totalAccounted = present + paidLeave + unpaidLeave;
+      if (totalAccounted > entry.eligible_days) {
+        nextErrors[entry.entry_id] =
+          `Total (${totalAccounted}) exceeds ${entry.eligible_days} eligible days.`;
         continue;
       }
 
       payloadEntries.push({
         entry_id: entry.entry_id,
         days_present: present,
-        days_absent: absent,
+        paid_leave_days: paidLeave,
+        unpaid_leave_days: unpaidLeave,
       });
     }
 
@@ -523,9 +594,7 @@ export function AttendancePage() {
       </section>
 
       {loadingInit || loadingSheet ? (
-        <div className="bg-surface-container-lowest border border-outline-variant rounded">
-          <Spinner label="Loading attendance sheet..." />
-        </div>
+        <AttendanceSheetSkeleton />
       ) : !projectId || !month ? (
         <div className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg">
           <p className="font-body text-body-md text-on-surface-variant">
@@ -588,6 +657,16 @@ export function AttendancePage() {
                     />
                   </div>
                 ) : null}
+                {canEditEntries && submission.entries.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleFillEligiblePresent}
+                    disabled={saving || actionLoading}
+                  >
+                    Fill eligible days as Present
+                  </Button>
+                ) : null}
                 {isPM && submission.submission_status === 'DRAFT' ? (
                   <Button
                     type="button"
@@ -615,27 +694,47 @@ export function AttendancePage() {
                         Employee
                       </th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap">
-                        Total days
+                        Eligible days
                       </th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap">
-                        Days present
+                        Present days
                       </th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap">
-                        Days absent
+                        Paid leave days
+                        <span className="block text-label-sm font-normal text-on-surface-variant">
+                          Up to {submission.max_paid_leave_days ?? 3}/month (prorated)
+                        </span>
+                      </th>
+                      <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap">
+                        Unpaid leave days
+                      </th>
+                      <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap">
+                        Total attendance
+                        <span className="block text-label-sm font-normal text-on-surface-variant">
+                          Present + Paid
+                        </span>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant font-body text-body-sm">
                     {visibleEntries.map((entry) => {
+                      const fullMaxPaidLeave = submission.max_paid_leave_days ?? 3;
+                      const maxPaidLeave = entry.max_paid_leave_days ?? fullMaxPaidLeave;
                       const row = drafts[entry.entry_id] || {
                         days_present: String(entry.days_present),
-                        days_absent: String(entry.days_absent),
+                        paid_leave_days: String(entry.paid_leave_days),
+                        unpaid_leave_days: String(entry.unpaid_leave_days),
                       };
                       const presentNum = Number(row.days_present || 0);
-                      const absentNum = Number(row.days_absent || 0);
-                      const accounted = Number((presentNum + absentNum).toFixed(1));
+                      const paidNum = Number(row.paid_leave_days || 0);
+                      const unpaidNum = Number(row.unpaid_leave_days || 0);
+                      const accounted = presentNum + paidNum + unpaidNum;
+                      const totalAttendance = presentNum + paidNum;
                       const rowError = rowErrors[entry.entry_id];
-                      const exceedsMonth = accounted > submission.total_days_in_month;
+                      const exceedsEligible = accounted > entry.eligible_days;
+                      const exceedsPaidLimit = paidNum > maxPaidLeave;
+                      const isPartialMonth = entry.eligible_days < submission.total_days_in_month;
+                      const isProratedPaidLeave = maxPaidLeave < fullMaxPaidLeave;
 
                       return (
                         <tr
@@ -643,13 +742,18 @@ export function AttendancePage() {
                           className={rowError ? 'bg-error-container/20' : 'hover:bg-surface-container-low/40'}
                         >
                           <td className="px-gutter-md py-gutter-sm align-top">
-                            <div className="flex flex-col min-w-[180px]">
+                            <div className="flex flex-col min-w-[200px]">
                               <span className="font-label text-label-md text-on-surface">
                                 {entry.employee.employee_name}
                               </span>
                               <span className="text-label-sm text-on-surface-variant tabular-nums">
                                 {entry.employee.employee_code} · {entry.project_role}
                               </span>
+                              {entry.partial_month_note ? (
+                                <span className="inline-flex w-fit mt-1 px-2 py-0.5 rounded bg-status-warning text-on-status-warning font-label text-label-sm tabular-nums">
+                                  Partial month: {entry.partial_month_note}
+                                </span>
+                              ) : null}
                               {rowError ? (
                                 <span className="text-label-sm text-error mt-1">{rowError}</span>
                               ) : null}
@@ -657,13 +761,20 @@ export function AttendancePage() {
                           </td>
 
                           <td className="px-gutter-md py-gutter-sm align-top whitespace-nowrap tabular-nums">
-                            <span className={exceedsMonth ? 'text-error font-label' : 'text-on-surface'}>
-                              {accounted}
-                            </span>
-                            <span className="text-on-surface-variant">
-                              {' '}
-                              / {submission.total_days_in_month}
-                            </span>
+                            <div>
+                              <span className={exceedsEligible ? 'text-error font-label' : 'text-on-surface'}>
+                                {accounted}
+                              </span>
+                              <span className="text-on-surface-variant">
+                                {' '}
+                                / {entry.eligible_days}
+                              </span>
+                            </div>
+                            {isPartialMonth ? (
+                              <span className="text-label-sm text-on-surface-variant">
+                                Month: {submission.total_days_in_month} days
+                              </span>
+                            ) : null}
                           </td>
 
                           <td className="px-gutter-md py-gutter-sm align-top">
@@ -671,14 +782,14 @@ export function AttendancePage() {
                               <div className="w-24">
                                 <Input
                                   type="number"
-                                  aria-label={`Days present for ${entry.employee.employee_name}`}
-                                  step="0.5"
+                                  aria-label={`Present days for ${entry.employee.employee_name}`}
+                                  step="1"
                                   min="0"
-                                  max={submission.total_days_in_month}
-                                  hasError={Boolean(rowError || exceedsMonth)}
+                                  max={entry.eligible_days}
+                                  hasError={Boolean(rowError || exceedsEligible)}
                                   value={row.days_present}
                                   onChange={(e) =>
-                                    updateEntryDraft(entry.entry_id, 'days_present', e.target.value)
+                                    updateEntryDraft(entry, 'days_present', e.target.value)
                                   }
                                 />
                               </div>
@@ -692,20 +803,73 @@ export function AttendancePage() {
                               <div className="w-24">
                                 <Input
                                   type="number"
-                                  aria-label={`Days absent for ${entry.employee.employee_name}`}
-                                  step="0.5"
+                                  aria-label={`Paid leave days for ${entry.employee.employee_name}`}
+                                  step="1"
                                   min="0"
-                                  max={submission.total_days_in_month}
-                                  hasError={Boolean(rowError || exceedsMonth)}
-                                  value={row.days_absent}
+                                  max={Math.min(maxPaidLeave, entry.eligible_days)}
+                                  hasError={Boolean(rowError || exceedsEligible || exceedsPaidLimit)}
+                                  value={row.paid_leave_days}
                                   onChange={(e) =>
-                                    updateEntryDraft(entry.entry_id, 'days_absent', e.target.value)
+                                    updateEntryDraft(entry, 'paid_leave_days', e.target.value)
+                                  }
+                                />
+                                {isProratedPaidLeave ? (
+                                  <span className="block text-label-sm text-on-surface-variant mt-0.5 tabular-nums">
+                                    Max {maxPaidLeave} (prorated)
+                                  </span>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <div className="flex flex-col">
+                                <span className="tabular-nums text-on-surface">
+                                  {entry.paid_leave_days}
+                                </span>
+                                {isProratedPaidLeave ? (
+                                  <span className="text-label-sm text-on-surface-variant tabular-nums">
+                                    Max {maxPaidLeave}
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-gutter-md py-gutter-sm align-top">
+                            {canEditEntries ? (
+                              <div className="w-24">
+                                <Input
+                                  type="number"
+                                  aria-label={`Unpaid leave days for ${entry.employee.employee_name}`}
+                                  step="1"
+                                  min="0"
+                                  max={entry.eligible_days}
+                                  hasError={Boolean(rowError || exceedsEligible)}
+                                  value={row.unpaid_leave_days}
+                                  onChange={(e) =>
+                                    updateEntryDraft(entry, 'unpaid_leave_days', e.target.value)
                                   }
                                 />
                               </div>
                             ) : (
-                              <span className="tabular-nums text-on-surface">{entry.days_absent}</span>
+                              <span className="tabular-nums text-on-surface">
+                                {entry.unpaid_leave_days}
+                              </span>
                             )}
+                          </td>
+
+                          <td className="px-gutter-md py-gutter-sm align-top whitespace-nowrap tabular-nums">
+                            <span
+                              className={`font-label text-label-md ${
+                                exceedsEligible || exceedsPaidLimit
+                                  ? 'text-error'
+                                  : 'text-on-surface'
+                              }`}
+                            >
+                              {totalAttendance}
+                            </span>
+                            <span className="text-on-surface-variant">
+                              {' '}
+                              / {submission.total_days_in_month}
+                            </span>
                           </td>
                         </tr>
                       );
@@ -718,7 +882,7 @@ export function AttendancePage() {
             <div className="px-gutter-lg py-gutter-md border-t border-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
               <div className="font-body text-body-sm text-on-surface-variant">
                 {canEditEntries
-                  ? 'Enter days present — days absent auto-calculates from the month total (you can still override it).'
+                  ? 'Whole days only (no half-days). Paid leave is up to 3 days/month, prorated for mid-month joiners/exits. Unpaid leave auto-calculates from eligible days and stays editable. Total attendance = Present + Paid leave.'
                   : ''}
               </div>
 

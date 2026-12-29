@@ -21,7 +21,7 @@ const STATUS_MAP: Record<string, { label: string; tone: Tone }> = {
   SOFT_DELETE: { label: 'Soft delete', tone: 'warning' },
   DELETE: { label: 'Delete', tone: 'error' },
   ALLOCATED: { label: 'Allocated', tone: 'success' },
-  RELEASED: { label: 'Released', tone: 'neutral' },
+  RELEASED: { label: 'Deallocated', tone: 'neutral' },
   DRAFT: { label: 'Draft', tone: 'neutral' },
   SUBMITTED: { label: 'Submitted', tone: 'warning' },
   HR_VERIFIED: { label: 'HR verified', tone: 'info' },

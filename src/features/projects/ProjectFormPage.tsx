@@ -10,7 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Spinner } from '../../components/ui/Spinner';
+import { ProjectFormSkeleton } from '../../components/ui/Skeleton';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
 import { EmployeeOption, ProjectDocumentRecord, ProjectStatus } from '../../types';
@@ -46,6 +46,19 @@ function addMonthsToIsoDate(isoDate: string, months: number): string {
   return target.toISOString().slice(0, 10);
 }
 
+function suggestPhaseName(index: number, startingDate: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(startingDate || '');
+  const now = new Date();
+  const baseYear = match ? Number(match[1]) : now.getFullYear();
+  const baseMonth = match ? Number(match[2]) : now.getMonth() + 1;
+  const fyStart = (baseMonth >= 4 ? baseYear : baseYear - 1) + index;
+  return `Phase ${index + 1} FY${fyStart}-${fyStart + 1}`;
+}
+
+function formatINR(value: number): string {
+  return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(value)}`;
+}
+
 interface StagedDocument {
   key: string;
   file: File;
@@ -66,6 +79,7 @@ export function ProjectFormPage() {
   const [projectDescription, setProjectDescription] = useState('');
   const [fundedBy, setFundedBy] = useState('');
   const [fundAllocated, setFundAllocated] = useState('');
+  const [fundPhases, setFundPhases] = useState<Array<{ phase_name: string; allocated_amount: string }>>([]);
   const [startingDate, setStartingDate] = useState('');
   const [endingDate, setEndingDate] = useState('');
   const [customMonths, setCustomMonths] = useState('');
@@ -112,6 +126,12 @@ export function ProjectFormPage() {
         setProjectDescription(proj.project_description || '');
         setFundedBy(proj.project_funded_by || '');
         setFundAllocated(proj.project_fund_allocated !== null ? String(proj.project_fund_allocated) : '');
+        setFundPhases(
+          (proj.fundPhases ?? []).map((p) => ({
+            phase_name: p.phase_name,
+            allocated_amount: String(p.allocated_amount),
+          })),
+        );
         setStartingDate(toDateInput(proj.project_starting_date));
         setEndingDate(toDateInput(proj.project_ending_date));
         setActivityStatus(proj.activity_status);
@@ -173,6 +193,26 @@ export function ProjectFormPage() {
       errs.fundAllocated = 'Fund allocated cannot be negative.';
     }
 
+    const activePhases = fundPhases.filter(
+      (p) => p.phase_name.trim() !== '' || p.allocated_amount.trim() !== '',
+    );
+    for (const p of activePhases) {
+      if (!p.phase_name.trim()) {
+        errs.fundPhases = 'Every phase row needs a phase name.';
+        break;
+      }
+      if (p.allocated_amount.trim() === '' || !isNonNegativeNumber(p.allocated_amount)) {
+        errs.fundPhases = 'Enter a valid non-negative amount for every phase.';
+        break;
+      }
+    }
+    const phaseSum = activePhases.reduce((acc, p) => acc + (Number(p.allocated_amount) || 0), 0);
+    if (!errs.fundPhases && fundAllocated !== '' && activePhases.length > 0) {
+      if (phaseSum > Number(fundAllocated) + 0.01) {
+        errs.fundPhases = `Phase-wise total (${formatINR(phaseSum)}) cannot exceed total sanctioned fund (${formatINR(Number(fundAllocated))}).`;
+      }
+    }
+
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -183,6 +223,10 @@ export function ProjectFormPage() {
         project_description: projectDescription.trim() || null,
         project_funded_by: fundedBy.trim() || null,
         project_fund_allocated: fundAllocated !== '' ? Number(fundAllocated) : null,
+        fund_phases: activePhases.map((p) => ({
+          phase_name: p.phase_name.trim(),
+          allocated_amount: Number(p.allocated_amount),
+        })),
         project_starting_date: startingDate,
         project_ending_date: endingDate || null,
         project_manager_id: Number(managerId),
@@ -231,9 +275,7 @@ export function ProjectFormPage() {
         </button>
 
         {loading ? (
-          <div className="bg-surface-container-lowest border border-outline-variant rounded">
-            <Spinner label="Loading project..." />
-          </div>
+          <ProjectFormSkeleton />
         ) : (
           <form
             onSubmit={handleSubmit}
@@ -285,7 +327,7 @@ export function ProjectFormPage() {
               <FormField
                 label="Fund allocated"
                 htmlFor="prj-fund"
-                hint="Informational total budget only (not expense tracking)."
+                hint="Informational total sanctioned budget (not expense tracking)."
                 error={fieldErrors.fundAllocated}
               >
                 <Input
@@ -298,6 +340,122 @@ export function ProjectFormPage() {
                   onChange={(e) => setFundAllocated(e.target.value)}
                 />
               </FormField>
+
+              <section
+                aria-label="Phase-wise fund allocation"
+                className="border border-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                  <div>
+                    <h4 className="font-label text-label-md text-on-surface">
+                      Phase-wise fund allocation
+                    </h4>
+                    <p className="font-body text-body-sm text-on-surface-variant">
+                      Optional. Split total sanctioned fund into phases (e.g. Phase 1 FY2026-2027).
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setFundPhases((prev) => [
+                        ...prev,
+                        {
+                          phase_name: suggestPhaseName(prev.length, startingDate),
+                          allocated_amount: '',
+                        },
+                      ])
+                    }
+                  >
+                    + Add phase
+                  </Button>
+                </div>
+
+                {fundPhases.map((phase, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-1 sm:grid-cols-[1fr_160px_auto] gap-gutter-sm items-end border-t border-outline-variant pt-gutter-sm"
+                  >
+                    <FormField label="Phase name" htmlFor={`prj-phase-name-${idx}`}>
+                      <Input
+                        id={`prj-phase-name-${idx}`}
+                        type="text"
+                        maxLength={100}
+                        placeholder="e.g. Phase 1 FY2026-2027"
+                        value={phase.phase_name}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setFundPhases((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, phase_name: nextVal } : item)),
+                          );
+                        }}
+                      />
+                    </FormField>
+
+                    <FormField label="Allocated (₹)" htmlFor={`prj-phase-amt-${idx}`}>
+                      <Input
+                        id={`prj-phase-amt-${idx}`}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="e.g. 2000000"
+                        value={phase.allocated_amount}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          setFundPhases((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, allocated_amount: nextVal } : item,
+                            ),
+                          );
+                        }}
+                      />
+                    </FormField>
+
+                    <button
+                      type="button"
+                      onClick={() => setFundPhases((prev) => prev.filter((_, i) => i !== idx))}
+                      className="h-10 px-2 font-label text-label-sm text-error hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+
+                {fundPhases.length > 0 ? (() => {
+                  const totalAssigned = fundPhases.reduce(
+                    (acc, p) => acc + (Number(p.allocated_amount) || 0),
+                    0,
+                  );
+                  const totalFund = fundAllocated !== '' ? Number(fundAllocated) : null;
+                  const remaining = totalFund !== null ? totalFund - totalAssigned : null;
+                  const isOver = remaining !== null && remaining < -0.01;
+                  return (
+                    <div
+                      className={`border-t border-outline-variant pt-gutter-sm flex flex-wrap items-center justify-between gap-2 font-body text-body-sm tabular-nums ${
+                        isOver ? 'text-error' : 'text-on-surface-variant'
+                      }`}
+                    >
+                      <span>
+                        Assigned: <strong className="text-on-surface">{formatINR(totalAssigned)}</strong>
+                      </span>
+                      {remaining !== null ? (
+                        <span>
+                          {isOver ? 'Exceeds total by: ' : 'Unallocated: '}
+                          <strong className={isOver ? 'text-error' : 'text-on-surface'}>
+                            {formatINR(Math.abs(remaining))}
+                          </strong>
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })() : null}
+
+                {fieldErrors.fundPhases ? (
+                  <p role="alert" className="font-body text-body-sm text-error">
+                    {fieldErrors.fundPhases}
+                  </p>
+                ) : null}
+              </section>
 
               <FormField label="Starting date" htmlFor="prj-start" required error={fieldErrors.startingDate}>
                 <DatePicker

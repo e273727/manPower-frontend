@@ -73,7 +73,8 @@ export const attendanceApi = {
     entries: Array<{
       entry_id: number;
       days_present: number;
-      days_absent: number;
+      paid_leave_days: number;
+      unpaid_leave_days: number;
     }>,
   ) {
     const res = await apiClient.put<{ submission: AttendanceSubmissionDetail }>(

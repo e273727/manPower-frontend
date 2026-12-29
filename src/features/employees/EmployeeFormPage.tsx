@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, X } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { extractErrorMessage } from '../../api/client';
 import { employeesApi } from '../../api/employees.api';
@@ -11,7 +11,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Spinner } from '../../components/ui/Spinner';
+import { EmployeeFormSkeleton } from '../../components/ui/Skeleton';
 import { AppLayout } from '../../layouts/AppLayout';
 import { EmployeeActivityStatus, MasterItem } from '../../types';
 import { toDateInput } from '../../utils/formatDate';
@@ -218,6 +218,10 @@ export function EmployeeFormPage() {
     Array.isArray(initialDraft?.skillRows) ? initialDraft.skillRows : [],
   );
   const [skillErrors, setSkillErrors] = useState<Record<string, SkillRowError>>({});
+  const [addSkillOpen, setAddSkillOpen] = useState(false);
+  const [addSkillName, setAddSkillName] = useState('');
+  const [addSkillError, setAddSkillError] = useState<string | null>(null);
+  const [addSkillSaving, setAddSkillSaving] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'personal' | 'organizational'>('personal');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -461,23 +465,20 @@ export function EmployeeFormPage() {
       .finally(() => setLoading(false));
   }, [id]);
 
-  function handleAddSkillRow() {
-    const rowKey = `skill-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setSkillRows((prev) => [...prev, { rowKey, skill_id: '', year_of_experience: '1' }]);
-  }
-
-  function handleUpdateSkillRow(rowKey: string, field: 'skill_id' | 'year_of_experience', value: string) {
-    setSkillRows((prev) =>
-      prev.map((row) => (row.rowKey === rowKey ? { ...row, [field]: value } : row)),
-    );
-  }
-
-  function handleRemoveSkillRow(rowKey: string) {
-    setSkillRows((prev) => prev.filter((row) => row.rowKey !== rowKey));
-    setSkillErrors((prev) => {
-      const next = { ...prev };
-      delete next[rowKey];
-      return next;
+  function toggleSkillSelection(skillIdNum: number) {
+    const idStr = String(skillIdNum);
+    setSkillRows((prev) => {
+      if (prev.some((row) => row.skill_id === idStr)) {
+        return prev.filter((row) => row.skill_id !== idStr);
+      }
+      return [
+        ...prev,
+        {
+          rowKey: `skill-${skillIdNum}`,
+          skill_id: idStr,
+          year_of_experience: '0',
+        },
+      ];
     });
   }
 
@@ -695,9 +696,7 @@ export function EmployeeFormPage() {
         </button>
 
         {loading ? (
-          <div className="bg-surface-container-lowest border border-outline-variant rounded">
-            <Spinner label="Loading employee..." />
-          </div>
+          <EmployeeFormSkeleton />
         ) : (
           <form
             onSubmit={handleSubmit}
@@ -756,7 +755,7 @@ export function EmployeeFormPage() {
                   : 'border-transparent text-on-surface-variant hover:text-on-surface'
                   }`}
               >
-                Organizational details
+                Project details
                 {fieldErrors.employeeCode ||
                   fieldErrors.designationId ||
                   fieldErrors.unitId ||
@@ -1273,12 +1272,12 @@ export function EmployeeFormPage() {
                 </section>
               ) : (
                 <section
-                  aria-label="Organizational details"
+                  aria-label="Project details"
                   className="flex flex-col gap-gutter-md"
                 >
                   <div>
                     <h3 className="font-headline text-headline-md text-on-surface">
-                      Organizational details
+                      Project details
                     </h3>
                   </div>
 
@@ -1462,95 +1461,82 @@ export function EmployeeFormPage() {
             ) : (
               <section
                 aria-label="Employee skills"
-                className="border-t border-outline-variant pt-gutter-md flex flex-col gap-gutter-md"
+                className="border border-outline-variant rounded p-gutter-md flex flex-col gap-gutter-sm"
               >
-                <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                  <div>
-                    <h3 className="font-headline text-headline-md text-on-surface">Skills</h3>
-                    <p className="font-body text-body-sm text-on-surface-variant">
-                      Optional. Add skills and years of experience while creating this employee.
-                    </p>
-                  </div>
-                  <Button type="button" variant="secondary" onClick={handleAddSkillRow}>
-                    <Plus className="w-4 h-4" />
-                    Add skill
-                  </Button>
+                <div>
+                  <h4 className="font-label text-label-md text-on-surface">
+                    Skills
+                    {skillRows.length > 0 ? (
+                      <span className="ml-2 font-body text-body-sm text-primary tabular-nums">
+                        ({skillRows.length} selected)
+                      </span>
+                    ) : null}
+                  </h4>
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    Optional. Search to select skills, or type a new one to add it.
+                  </p>
                 </div>
 
-                {skillRows.length === 0 ? (
-                  <p className="font-body text-body-sm text-on-surface-variant">
-                    No skills added yet. You can add skills now or later on the employee profile.
-                  </p>
-                ) : (
-                  <div className="flex flex-col gap-gutter-sm">
+                <Select
+                  id="emp-skills-select"
+                  value=""
+                  searchPlaceholder="Search or type new skill..."
+                  onChange={(e) => {
+                    const selectedId = Number(e.target.value);
+                    if (selectedId > 0) {
+                      toggleSkillSelection(selectedId);
+                    }
+                  }}
+                  onCreateOption={(text) => {
+                    const existing = skillsMaster.find(
+                      (s) => s.name.trim().toLowerCase() === text.trim().toLowerCase(),
+                    );
+                    if (existing) {
+                      if (!skillRows.some((r) => r.skill_id === String(existing.id))) {
+                        toggleSkillSelection(existing.id);
+                      }
+                      return;
+                    }
+                    setAddSkillName(text);
+                    setAddSkillError(null);
+                    setAddSkillOpen(true);
+                  }}
+                  createOptionLabel={(text) => `Add "${text}"`}
+                >
+                  <option value="">Select skill...</option>
+                  {skillsMaster
+                    .filter((s) => !skillRows.some((r) => r.skill_id === String(s.id)))
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                </Select>
+
+                {skillRows.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
                     {skillRows.map((row) => {
-                      const rowErr = skillErrors[row.rowKey] || {};
+                      const skill = skillsMaster.find((s) => String(s.id) === row.skill_id);
+                      if (!skill) return null;
                       return (
-                        <div
-                          key={row.rowKey}
-                          className="border border-outline-variant rounded p-gutter-md bg-surface flex flex-wrap sm:flex-nowrap items-start gap-gutter-md"
+                        <span
+                          key={row.skill_id}
+                          className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded border border-primary bg-primary/10 text-primary font-label text-label-sm"
                         >
-                          <div className="flex-1 min-w-[200px]">
-                            <FormField
-                              label="Skill"
-                              htmlFor={`emp-skill-${row.rowKey}`}
-                              required
-                              error={rowErr.skill_id}
-                            >
-                              <Select
-                                id={`emp-skill-${row.rowKey}`}
-                                hasError={Boolean(rowErr.skill_id)}
-                                value={row.skill_id}
-                                onChange={(e) => handleUpdateSkillRow(row.rowKey, 'skill_id', e.target.value)}
-                              >
-                                <option value="">Select skill...</option>
-                                {skillsMaster.map((s) => (
-                                  <option key={s.id} value={s.id}>
-                                    {s.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            </FormField>
-                          </div>
-
-                          <div className="w-full sm:w-44">
-                            <FormField
-                              label="Years of experience"
-                              htmlFor={`emp-yoe-${row.rowKey}`}
-                              required
-                              error={rowErr.year_of_experience}
-                            >
-                              <Input
-                                id={`emp-yoe-${row.rowKey}`}
-                                type="number"
-                                step="0.5"
-                                min="0"
-                                max="60"
-                                placeholder="e.g. 3.5"
-                                hasError={Boolean(rowErr.year_of_experience)}
-                                value={row.year_of_experience}
-                                onChange={(e) =>
-                                  handleUpdateSkillRow(row.rowKey, 'year_of_experience', e.target.value)
-                                }
-                              />
-                            </FormField>
-                          </div>
-
-                          <div className="pt-6">
-                            <button
-                              type="button"
-                              aria-label="Remove skill"
-                              onClick={() => handleRemoveSkillRow(row.rowKey)}
-                              className="p-2 rounded text-on-surface-variant hover:text-error hover:bg-error-container transition-colors"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
+                          {skill.name}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${skill.name}`}
+                            onClick={() => toggleSkillSelection(skill.id)}
+                            className="rounded hover:bg-primary/20 p-0.5 transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </span>
                       );
                     })}
                   </div>
-                )}
+                ) : null}
               </section>
             )) : null}
 
@@ -1682,6 +1668,53 @@ export function EmployeeFormPage() {
           </FormField>
         ) : null}
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={addSkillOpen}
+        title="Confirm new skill"
+        description={`Are you sure you want to add "${addSkillName.trim()}" to the Skill master? It will be available immediately for all employees.`}
+        confirmLabel="Confirm & add"
+        loading={addSkillSaving}
+        error={addSkillError}
+        onConfirm={async () => {
+          const trimmed = addSkillName.trim();
+          if (trimmed.length < 1) {
+            setAddSkillError('Skill name is required.');
+            return;
+          }
+          setAddSkillSaving(true);
+          setAddSkillError(null);
+          try {
+            const created = await mastersApi.create('skills', { name: trimmed });
+            setSkillsMaster((prev) =>
+              [...prev, created].sort((a, b) => a.name.localeCompare(b.name)),
+            );
+            setSkillRows((prev) =>
+              prev.some((r) => r.skill_id === String(created.id))
+                ? prev
+                : [
+                    ...prev,
+                    {
+                      rowKey: `skill-${created.id}`,
+                      skill_id: String(created.id),
+                      year_of_experience: '0',
+                    },
+                  ],
+            );
+            setAddSkillOpen(false);
+          } catch (err) {
+            setAddSkillError(extractErrorMessage(err));
+          } finally {
+            setAddSkillSaving(false);
+          }
+        }}
+        onCancel={() => {
+          if (!addSkillSaving) {
+            setAddSkillOpen(false);
+            setAddSkillError(null);
+          }
+        }}
+      />
     </AppLayout>
   );
 }

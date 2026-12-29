@@ -12,7 +12,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Spinner } from '../../components/ui/Spinner';
+import { ProfilePageSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -20,6 +20,11 @@ import { EmployeeDetail, MasterItem } from '../../types';
 import { formatDisplayDate } from '../../utils/formatDate';
 import { goBack } from '../../utils/navigation';
 import { formatRoleLabel } from '../../utils/roles';
+import {
+  AllocationActionTarget,
+  DeallocateDialog,
+  ReallocateDialog,
+} from '../allocations/AllocationActionDialogs';
 import { SkillsTab } from './SkillsTab';
 
 export function EmployeeProfilePage() {
@@ -47,6 +52,13 @@ export function EmployeeProfilePage() {
   const [exitDate, setExitDate] = useState('');
   const [exitError, setExitError] = useState<string | null>(null);
   const [exitSaving, setExitSaving] = useState(false);
+  const [deallocateTarget, setDeallocateTarget] = useState<AllocationActionTarget | null>(null);
+  const [reallocateTarget, setReallocateTarget] = useState<AllocationActionTarget | null>(null);
+  const [allocationNotice, setAllocationNotice] = useState<{
+    message: string;
+    projectId?: number;
+    projectName?: string;
+  } | null>(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -99,9 +111,7 @@ export function EmployeeProfilePage() {
       <FormError message={error} />
 
       {loading || !profile ? (
-        <div className="bg-surface-container-lowest border border-outline-variant rounded">
-          <Spinner label="Loading employee profile..." />
-        </div>
+        <ProfilePageSkeleton />
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-gutter-md">
@@ -398,6 +408,28 @@ export function EmployeeProfilePage() {
                 </p>
               </div>
             </div>
+            {allocationNotice ? (
+              <div className="px-gutter-lg py-gutter-sm border-b border-outline-variant bg-status-success text-on-status-success font-body text-body-sm flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {allocationNotice.message}{' '}
+                  {allocationNotice.projectId && allocationNotice.projectName ? (
+                    <Link
+                      to={`/projects/${allocationNotice.projectId}?tab=allocations`}
+                      className="font-label underline"
+                    >
+                      Open {allocationNotice.projectName}
+                    </Link>
+                  ) : null}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAllocationNotice(null)}
+                  className="font-label text-label-sm underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             {profile.allocations.length === 0 ? (
               <p className="p-gutter-lg font-body text-body-md text-on-surface-variant">
                 Not currently allocated to any projects.
@@ -411,29 +443,73 @@ export function EmployeeProfilePage() {
                       <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">Project role</th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">Dates</th>
                       <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">Status</th>
+                      {isHR ? (
+                        <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant text-right">Actions</th>
+                      ) : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant font-body text-body-sm">
-                    {profile.allocations.map((a) => (
-                      <tr key={a.allocation_id}>
-                        <td className="px-gutter-md py-gutter-sm">
-                          <Link
-                            to={`/projects/${a.project_id}`}
-                            className="font-label text-label-md text-primary hover:underline"
-                          >
-                            {a.project.project_name}
-                          </Link>
-                        </td>
-                        <td className="px-gutter-md py-gutter-sm text-on-surface">{a.project_role}</td>
-                        <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
-                          {formatDisplayDate(a.allocation_start_date)}
-                          {a.allocation_end_date ? ` → ${formatDisplayDate(a.allocation_end_date)}` : ' → Open'}
-                        </td>
-                        <td className="px-gutter-md py-gutter-sm whitespace-nowrap">
-                          <StatusBadge status={a.project.activity_status} />
-                        </td>
-                      </tr>
-                    ))}
+                    {profile.allocations.map((a) => {
+                      const target: AllocationActionTarget = {
+                        allocation_id: a.allocation_id,
+                        employee_id: profile.employee_id,
+                        employee_name: profile.employee_name,
+                        employee_code: profile.employee_code,
+                        contract_end_date: profile.contract_end_date,
+                        project_id: a.project_id,
+                        project_name: a.project.project_name,
+                        project_role: a.project_role,
+                        remuneration: a.remuneration ?? null,
+                        allocation_start_date: a.allocation_start_date,
+                        allocation_end_date: a.allocation_end_date,
+                      };
+                      return (
+                        <tr key={a.allocation_id}>
+                          <td className="px-gutter-md py-gutter-sm">
+                            <Link
+                              to={`/projects/${a.project_id}`}
+                              className="font-label text-label-md text-primary hover:underline"
+                            >
+                              {a.project.project_name}
+                            </Link>
+                          </td>
+                          <td className="px-gutter-md py-gutter-sm text-on-surface">{a.project_role}</td>
+                          <td className="px-gutter-md py-gutter-sm tabular-nums text-on-surface-variant whitespace-nowrap">
+                            {formatDisplayDate(a.allocation_start_date)}
+                            {a.allocation_end_date ? ` → ${formatDisplayDate(a.allocation_end_date)}` : ' → Open'}
+                          </td>
+                          <td className="px-gutter-md py-gutter-sm whitespace-nowrap">
+                            <StatusBadge status={a.project.activity_status} />
+                          </td>
+                          {isHR ? (
+                            <td className="px-gutter-md py-gutter-sm text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-gutter-md">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAllocationNotice(null);
+                                    setReallocateTarget(target);
+                                  }}
+                                  className="font-label text-label-md text-primary hover:underline"
+                                >
+                                  Reallocate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAllocationNotice(null);
+                                    setDeallocateTarget(target);
+                                  }}
+                                  className="font-label text-label-md text-error hover:underline"
+                                >
+                                  Deallocate
+                                </button>
+                              </div>
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -441,6 +517,32 @@ export function EmployeeProfilePage() {
           </section>
         </>
       )}
+
+      <DeallocateDialog
+        target={deallocateTarget}
+        onSuccess={async (released) => {
+          setDeallocateTarget(null);
+          setAllocationNotice({
+            message: `Deallocated ${released.employee.employee_name} from ${released.project.project_name}.`,
+          });
+          await loadProfile();
+        }}
+        onCancel={() => setDeallocateTarget(null)}
+      />
+
+      <ReallocateDialog
+        target={reallocateTarget}
+        onSuccess={async ({ released, created }) => {
+          setReallocateTarget(null);
+          setAllocationNotice({
+            message: `Reallocated ${released.employee.employee_name} from ${released.project.project_name} to ${created.project.project_name}.`,
+            projectId: created.project_id,
+            projectName: created.project.project_name,
+          });
+          await loadProfile();
+        }}
+        onCancel={() => setReallocateTarget(null)}
+      />
 
       <ConfirmDialog
         open={exitOpen}

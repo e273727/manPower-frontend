@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { extractErrorMessage } from '../../api/client';
 import { dashboardApi } from '../../api/dashboard.api';
 import { FormError } from '../../components/form/FormError';
+import { Skeleton } from '../../components/ui/Skeleton';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
 import { DashboardCounts } from '../../types';
@@ -58,7 +59,7 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+      <section aria-label="Summary counts" className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
         {[
           {
             key: 'projects',
@@ -69,29 +70,31 @@ export function DashboardPage() {
           },
           {
             key: 'employees',
-            label: 'Employees',
+            label: user?.role_name === 'Project Incharge' ? 'My employees' : 'Employees',
             value: loading ? '—' : counts?.employees.total ?? 0,
             subtitle: loading ? '' : `${counts?.employees.active ?? 0} active`,
             to: user?.role_name === 'HR Manager' ? '/employees' : undefined,
-          },
-          {
-            key: 'active_allocations',
-            label: 'Active allocations',
-            value: loading ? '—' : counts?.active_allocations ?? 0,
-            subtitle: 'allocated',
-            to: undefined,
           },
         ].map((card) => {
           const cardContent = (
             <>
               <span className="font-label text-label-md text-on-surface-variant">{card.label}</span>
               <div className="flex items-baseline justify-between gap-gutter-sm">
-                <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-                  {card.value}
-                </span>
-                <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                  {card.subtitle}
-                </span>
+                {loading ? (
+                  <>
+                    <Skeleton className="h-7 w-14" />
+                    <Skeleton className="h-4 w-20" />
+                  </>
+                ) : (
+                  <>
+                    <span className="font-headline text-headline-lg text-on-surface tabular-nums">
+                      {card.value}
+                    </span>
+                    <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                      {card.subtitle}
+                    </span>
+                  </>
+                )}
               </div>
             </>
           );

@@ -13,7 +13,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DatePicker } from '../../components/ui/DatePicker';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Spinner } from '../../components/ui/Spinner';
+import { ProjectDetailSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -28,6 +28,11 @@ import { formatDisplayDate, toDateInput } from '../../utils/formatDate';
 import { goBack } from '../../utils/navigation';
 import { formatRoleLabel } from '../../utils/roles';
 import { isNonNegativeNumber } from '../../utils/validators';
+import {
+  AllocationActionTarget,
+  DeallocateDialog,
+  ReallocateDialog,
+} from '../allocations/AllocationActionDialogs';
 import { DirectAllocationForm } from '../allocations/DirectAllocationForm';
 import { ProjectDocumentsSection } from './ProjectDocumentsSection';
 
@@ -60,10 +65,13 @@ export function ProjectDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [releaseTarget, setReleaseTarget] = useState<AllocationRecord | null>(null);
-  const [releaseDate, setReleaseDate] = useState('');
-  const [releaseSaving, setReleaseSaving] = useState(false);
-  const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [deallocateTarget, setDeallocateTarget] = useState<AllocationActionTarget | null>(null);
+  const [reallocateTarget, setReallocateTarget] = useState<AllocationActionTarget | null>(null);
+  const [allocationNotice, setAllocationNotice] = useState<{
+    message: string;
+    projectId?: number;
+    projectName?: string;
+  } | null>(null);
   const [editTarget, setEditTarget] = useState<AllocationRecord | null>(null);
   const [editRole, setEditRole] = useState('');
   const [editStartDate, setEditStartDate] = useState('');
@@ -144,23 +152,20 @@ export function ProjectDetailPage() {
     }
   }
 
-  async function handleConfirmRelease() {
-    if (!releaseTarget) return;
-    if (!releaseDate) {
-      setReleaseError('Release end date is required.');
-      return;
-    }
-    setReleaseSaving(true);
-    setReleaseError(null);
-    try {
-      await allocationsApi.release(releaseTarget.allocation_id, releaseDate);
-      setReleaseTarget(null);
-      await loadProjectData();
-    } catch (err) {
-      setReleaseError(extractErrorMessage(err));
-    } finally {
-      setReleaseSaving(false);
-    }
+  function toActionTarget(a: AllocationRecord): AllocationActionTarget {
+    return {
+      allocation_id: a.allocation_id,
+      employee_id: a.employee_id,
+      employee_name: a.employee.employee_name,
+      employee_code: a.employee.employee_code,
+      contract_end_date: a.employee.contract_end_date ?? null,
+      project_id: a.project_id,
+      project_name: a.project.project_name,
+      project_role: a.project_role,
+      remuneration: a.remuneration,
+      allocation_start_date: a.allocation_start_date,
+      allocation_end_date: a.allocation_end_date,
+    };
   }
 
   function openEditDialog(alloc: AllocationRecord) {
@@ -245,9 +250,7 @@ export function ProjectDetailPage() {
       <FormError message={error} />
 
       {loading || !project ? (
-        <div className="bg-surface-container-lowest border border-outline-variant rounded">
-          <Spinner label="Loading project..." />
-        </div>
+        <ProjectDetailSkeleton />
       ) : (
         <div className="flex flex-col gap-gutter-lg">
           <div className="flex flex-wrap items-center justify-between gap-gutter-md">
@@ -388,7 +391,9 @@ export function ProjectDetailPage() {
                 <div>
                   <p className="font-label text-label-sm text-on-surface-variant">Fund allocated</p>
                   <p className="font-body text-body-md text-on-surface tabular-nums mt-0.5">
-                    {project.project_fund_allocated !== null ? project.project_fund_allocated : '—'}
+                    {project.project_fund_allocated !== null
+                      ? `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(project.project_fund_allocated))}`
+                      : '—'}
                   </p>
                 </div>
                 <div>
@@ -419,6 +424,63 @@ export function ProjectDetailPage() {
                   </div>
                 </div>
               </section>
+
+              {project.fundPhases && project.fundPhases.length > 0 ? (() => {
+                const phaseTotal = project.fundPhases.reduce(
+                  (acc, p) => acc + Number(p.allocated_amount || 0),
+                  0,
+                );
+                const sanctionTotal =
+                  project.project_fund_allocated !== null ? Number(project.project_fund_allocated) : null;
+                const formatInr = (n: number) =>
+                  `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)}`;
+                return (
+                  <section className="bg-surface-container-lowest border border-outline-variant rounded overflow-hidden">
+                    <div className="px-gutter-lg py-gutter-md border-b border-outline-variant flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-headline text-headline-md text-on-surface">
+                          Phase-wise fund allocation
+                        </h3>
+                        <p className="font-body text-body-sm text-on-surface-variant">
+                          Allocated budget breakdown by financial year / phase.
+                        </p>
+                      </div>
+                      <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                        Assigned: <strong className="text-on-surface">{formatInr(phaseTotal)}</strong>
+                        {sanctionTotal !== null && sanctionTotal >= phaseTotal
+                          ? ` · Remaining: ${formatInr(sanctionTotal - phaseTotal)}`
+                          : ''}
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-surface-container-low border-b border-outline-variant">
+                            <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">
+                              Phase
+                            </th>
+                            <th className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant text-right">
+                              Allocated amount
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-outline-variant font-body text-body-sm">
+                          {project.fundPhases.map((p, idx) => (
+                            <tr key={p.phase_id ?? idx}>
+                              <td className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface">
+                                {p.phase_name}
+                              </td>
+                              <td className="px-gutter-md py-gutter-sm text-right tabular-nums text-on-surface">
+                                {formatInr(Number(p.allocated_amount))}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                );
+              })() : null}
 
               {project.project_description ? (
                 <section className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-lg flex flex-col gap-gutter-sm">
@@ -459,6 +521,29 @@ export function ProjectDetailPage() {
                   </p>
                 </div>
               </div>
+
+              {allocationNotice ? (
+                <div className="px-gutter-lg py-gutter-sm border-b border-outline-variant bg-status-success text-on-status-success font-body text-body-sm flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {allocationNotice.message}{' '}
+                    {allocationNotice.projectId && allocationNotice.projectName ? (
+                      <Link
+                        to={`/projects/${allocationNotice.projectId}?tab=allocations`}
+                        className="font-label underline"
+                      >
+                        Open {allocationNotice.projectName}
+                      </Link>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAllocationNotice(null)}
+                    className="font-label text-label-sm underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ) : null}
 
               {canAllocate && !project.project_manager_id ? (
                 <div className="p-gutter-lg border-b border-outline-variant bg-status-warning/40 flex flex-col gap-gutter-md">
@@ -596,17 +681,28 @@ export function ProjectDetailPage() {
                                   Edit
                                 </button>
                                 {a.allocation_status === 'ALLOCATED' ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setReleaseTarget(a);
-                                      setReleaseDate(toDateInput(new Date().toISOString()));
-                                      setReleaseError(null);
-                                    }}
-                                    className="font-label text-label-md text-primary hover:underline"
-                                  >
-                                    Release
-                                  </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setAllocationNotice(null);
+                                        setReallocateTarget(toActionTarget(a));
+                                      }}
+                                      className="font-label text-label-md text-primary hover:underline"
+                                    >
+                                      Reallocate
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setAllocationNotice(null);
+                                        setDeallocateTarget(toActionTarget(a));
+                                      }}
+                                      className="font-label text-label-md text-error hover:underline"
+                                    >
+                                      Deallocate
+                                    </button>
+                                  </>
                                 ) : null}
                               </div>
                             </td>
@@ -683,28 +779,31 @@ export function ProjectDetailPage() {
         </div>
       )}
 
-      <ConfirmDialog
-        open={Boolean(releaseTarget)}
-        title="Release employee from project"
-        description={
-          releaseTarget
-            ? `Release ${releaseTarget.employee.employee_name} from ${releaseTarget.project.project_name}.`
-            : undefined
-        }
-        confirmLabel="Confirm release"
-        loading={releaseSaving}
-        error={releaseError}
-        onConfirm={handleConfirmRelease}
-        onCancel={() => setReleaseTarget(null)}
-      >
-        <FormField label="Release end date" htmlFor="proj-release-end-date" required>
-          <DatePicker
-            id="proj-release-end-date"
-            value={releaseDate}
-            onChange={(e) => setReleaseDate(e.target.value)}
-          />
-        </FormField>
-      </ConfirmDialog>
+      <DeallocateDialog
+        target={deallocateTarget}
+        onSuccess={async (released) => {
+          setDeallocateTarget(null);
+          setAllocationNotice({
+            message: `Deallocated ${released.employee.employee_name} from ${released.project.project_name}.`,
+          });
+          await loadProjectData(true);
+        }}
+        onCancel={() => setDeallocateTarget(null)}
+      />
+
+      <ReallocateDialog
+        target={reallocateTarget}
+        onSuccess={async ({ released, created }) => {
+          setReallocateTarget(null);
+          setAllocationNotice({
+            message: `Reallocated ${released.employee.employee_name} from ${released.project.project_name} to ${created.project.project_name}.`,
+            projectId: created.project_id,
+            projectName: created.project.project_name,
+          });
+          await loadProjectData(true);
+        }}
+        onCancel={() => setReallocateTarget(null)}
+      />
 
       <ConfirmDialog
         open={Boolean(editTarget)}

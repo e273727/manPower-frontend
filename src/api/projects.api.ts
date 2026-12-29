@@ -6,6 +6,16 @@ export const projectsApi = {
     const res = await apiClient.get<PaginatedResponse<ProjectRecord>>('/projects', { params });
     return res.data;
   },
+  async exportExcel(params: Record<string, unknown>) {
+    const res = await apiClient.get<Blob>('/projects/export', {
+      params,
+      responseType: 'blob',
+    });
+    const disposition = String(res.headers['content-disposition'] || '');
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match ? match[1] : `projects-export-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    return { blob: res.data, filename };
+  },
   async getById(id: number) {
     const res = await apiClient.get<{ project: ProjectRecord }>(`/projects/${id}`);
     return res.data.project;

@@ -216,6 +216,8 @@ export interface EmployeeDetail extends EmployeeRecord {
     allocation_id: number;
     project_id: number;
     project_role: string;
+    remuneration?: string | number | null;
+    remarks?: string | null;
     allocation_start_date: string;
     allocation_end_date: string | null;
     project: {
@@ -236,6 +238,14 @@ export interface EmployeeOption {
 
 export type ProjectStatus = 'PLANNED' | 'ACTIVE' | 'ON_HOLD' | 'COMPLETED' | 'CANCELLED';
 
+export interface ProjectFundPhase {
+  phase_id?: number;
+  project_id?: number;
+  phase_name: string;
+  phase_order?: number;
+  allocated_amount: string | number;
+}
+
 export interface ProjectRecord {
   project_id: number;
   project_code?: string;
@@ -243,6 +253,7 @@ export interface ProjectRecord {
   project_description: string | null;
   project_funded_by: string | null;
   project_fund_allocated: string | number | null;
+  fundPhases?: ProjectFundPhase[];
   project_starting_date: string;
   project_ending_date: string | null;
   activity_status: ProjectStatus;
@@ -312,6 +323,7 @@ export interface AllocationRecord {
     employee_code: string;
     employee_name: string;
     employee_email: string | null;
+    contract_end_date?: string | null;
     designation: {
       designation_id: number;
       designation_name: string;
@@ -429,7 +441,12 @@ export interface AttendanceEntryRecord {
   submission_id: number;
   allocation_id: number;
   days_present: number;
-  days_absent: number;
+  paid_leave_days: number;
+  unpaid_leave_days: number;
+  total_attendance: number;
+  eligible_days: number;
+  max_paid_leave_days: number;
+  partial_month_note: string | null;
   project_role: string;
   allocation_status: AllocationStatus;
   allocation_start_date: string;
@@ -439,12 +456,14 @@ export interface AttendanceEntryRecord {
     employee_code: string;
     employee_name: string;
     employee_joining_date: string;
+    exit_date?: string | null;
     designation: { designation_name: string };
   };
 }
 
 export interface AttendanceSubmissionDetail extends AttendanceSubmissionSummary {
   total_days_in_month: number;
+  max_paid_leave_days: number;
   entries: AttendanceEntryRecord[];
 }
 

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { extractErrorMessage } from '../../api/client';
 import { employeesApi } from '../../api/employees.api';
 import { mastersApi } from '../../api/masters.api';
 import { FormError } from '../../components/form/FormError';
 import { DataTable, DataTableColumn } from '../../components/table/DataTable';
 import { Button } from '../../components/ui/Button';
+import { SortMenuButton } from '../../components/ui/SortMenuButton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useDebounce } from '../../hooks/useDebounce';
 import { AppLayout } from '../../layouts/AppLayout';
@@ -16,19 +17,66 @@ import { formatRoleLabel } from '../../utils/roles';
 
 export function EmployeeListPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
+
+  const rawPage = Number(searchParams.get('page') || '1');
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const urlSearch = searchParams.get('search') || '';
+  const unitFilter = searchParams.get('unit_id') || '';
+  const designationFilter = searchParams.get('designation_id') || '';
+  const statusFilter = searchParams.get('status') || '';
+  const sortValue = searchParams.get('sort') || 'employee_code:asc';
+  const [sortBy, sortOrder] = sortValue.split(':');
+
+  const [search, setSearch] = useState(urlSearch);
   const debouncedSearch = useDebounce(search);
-  const [unitFilter, setUnitFilter] = useState('');
-  const [designationFilter, setDesignationFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const isUserTypingSearchRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [units, setUnits] = useState<MasterItem[]>([]);
   const [designations, setDesignations] = useState<MasterItem[]>([]);
+
+  const updateParams = useCallback(
+    (updates: Record<string, string>) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(updates)) {
+            if (!value || (key === 'page' && value === '1')) {
+              next.delete(key);
+            } else {
+              next.set(key, value);
+            }
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+
+  // Sync debounced search input into URL params only when the user actually typed
+  useEffect(() => {
+    if (!isUserTypingSearchRef.current) return;
+    const trimmed = debouncedSearch.trim();
+    if (trimmed === urlSearch) {
+      isUserTypingSearchRef.current = false;
+      return;
+    }
+    isUserTypingSearchRef.current = false;
+    updateParams({ search: trimmed, page: '1' });
+  }, [debouncedSearch, urlSearch, updateParams]);
+
+  // Keep input in sync if URL search changes externally (e.g. Back/Forward navigation)
+  useEffect(() => {
+    if (!isUserTypingSearchRef.current) {
+      setSearch(urlSearch);
+    }
+  }, [urlSearch]);
 
   const loadEmployees = useCallback(async () => {
     setLoading(true);
@@ -37,10 +85,12 @@ export function EmployeeListPage() {
       const res = await employeesApi.list({
         page,
         pageSize: 20,
-        ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+        ...(urlSearch ? { search: urlSearch } : {}),
         ...(unitFilter ? { unit_id: unitFilter } : {}),
         ...(designationFilter ? { designation_id: designationFilter } : {}),
         ...(statusFilter ? { activity_status: statusFilter } : {}),
+        sort_by: sortBy === 'employee_name' ? 'employee_name' : 'employee_code',
+        sort_order: sortOrder === 'desc' ? 'desc' : 'asc',
       });
       setEmployees(res.items);
       setTotal(res.total);
@@ -49,7 +99,7 @@ export function EmployeeListPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, debouncedSearch, unitFilter, designationFilter, statusFilter]);
+  }, [page, urlSearch, unitFilter, designationFilter, statusFilter, sortBy, sortOrder]);
 
   useEffect(() => {
     void loadEmployees();
@@ -202,8 +252,8 @@ export function EmployeeListPage() {
         searchValue={search}
         searchPlaceholder="Search by code, name, email, or location..."
         onSearchChange={(v) => {
+          isUserTypingSearchRef.current = true;
           setSearch(v);
-          setPage(1);
         }}
         filters={[
           {
@@ -211,8 +261,7 @@ export function EmployeeListPage() {
             label: 'Filter by unit',
             value: unitFilter,
             onChange: (v) => {
-              setUnitFilter(v);
-              setPage(1);
+              updateParams({ unit_id: v, page: '1' });
             },
             options: [
               { label: 'All units', value: '' },
@@ -227,8 +276,7 @@ export function EmployeeListPage() {
             label: 'Filter by designation',
             value: designationFilter,
             onChange: (v) => {
-              setDesignationFilter(v);
-              setPage(1);
+              updateParams({ designation_id: v, page: '1' });
             },
             options: [
               { label: 'All designations', value: '' },
@@ -240,8 +288,7 @@ export function EmployeeListPage() {
             label: 'Filter by activity status',
             value: statusFilter,
             onChange: (v) => {
-              setStatusFilter(v);
-              setPage(1);
+              updateParams({ status: v, page: '1' });
             },
             options: [
               { label: 'All activity statuses', value: '' },
@@ -251,10 +298,26 @@ export function EmployeeListPage() {
             ],
           },
         ]}
+        toolbarExtra={
+          <SortMenuButton
+            value={sortValue}
+            defaultValue="employee_code:asc"
+            label="Sort employees"
+            onChange={(v) => {
+              updateParams({ sort: v === 'employee_code:asc' ? '' : v, page: '1' });
+            }}
+            options={[
+              { label: 'Emp code (Asc)', value: 'employee_code:asc' },
+              { label: 'Emp code (Desc)', value: 'employee_code:desc' },
+              { label: 'Name (A–Z)', value: 'employee_name:asc' },
+              { label: 'Name (Z–A)', value: 'employee_name:desc' },
+            ]}
+          />
+        }
         page={page}
         pageSize={20}
         total={total}
-        onPageChange={setPage}
+        onPageChange={(nextPage) => updateParams({ page: String(nextPage) })}
       />
     </AppLayout>
   );

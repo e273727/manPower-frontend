@@ -49,11 +49,31 @@ export const allocationsApi = {
     const res = await apiClient.patch<{ allocation: AllocationRecord }>(`/allocations/${id}`, payload);
     return res.data.allocation;
   },
-  async release(id: number, allocationEndDate: string) {
+  async release(id: number, allocationEndDate: string, remarks?: string | null) {
     const res = await apiClient.post<{ allocation: AllocationRecord }>(`/allocations/${id}/release`, {
       allocation_end_date: allocationEndDate,
+      ...(remarks?.trim() ? { remarks: remarks.trim() } : {}),
     });
     return res.data.allocation;
+  },
+  async reallocate(
+    id: number,
+    payload: {
+      release_end_date: string;
+      release_remarks?: string | null;
+      target_project_id: number;
+      project_role: string;
+      remuneration: number | null;
+      allocation_start_date: string;
+      allocation_end_date: string | null;
+      remarks?: string | null;
+    },
+  ) {
+    const res = await apiClient.post<{ released: AllocationRecord; created: AllocationRecord }>(
+      `/allocations/${id}/reallocate`,
+      payload,
+    );
+    return res.data;
   },
   async toggleStatus(id: number, isActive: boolean) {
     const res = await apiClient.patch<{ allocation: AllocationRecord }>(`/allocations/${id}/status`, {

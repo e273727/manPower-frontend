@@ -1,4 +1,5 @@
 import React from 'react';
+import { Skeleton } from '../ui/Skeleton';
 import { Pagination } from './Pagination';
 import { TableFilterOption, TableToolbar } from './TableToolbar';
 
@@ -79,14 +80,25 @@ export function DataTable<T>({
           </thead>
           <tbody className="divide-y divide-outline-variant">
             {loading ? (
-              <tr>
-                <td
-                  colSpan={columns.length}
-                  className="px-gutter-md py-gutter-xl text-center font-body text-body-md text-on-surface-variant"
-                >
-                  Loading records...
-                </td>
-              </tr>
+              Array.from({ length: 6 }).map((_, rowIdx) => (
+                <tr key={`skeleton-${rowIdx}`} aria-hidden="true">
+                  {columns.map((col, colIdx) => (
+                    <td key={col.key} className="px-3 lg:px-gutter-md py-3">
+                      <Skeleton
+                        className={`h-4 ${
+                          col.align === 'right'
+                            ? 'w-14 ml-auto'
+                            : colIdx === 0
+                              ? 'w-24'
+                              : colIdx === 1
+                                ? 'w-44 max-w-full'
+                                : 'w-28 max-w-full'
+                        }`}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))
             ) : data.length === 0 ? (
               <tr>
                 <td
